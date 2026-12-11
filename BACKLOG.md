@@ -482,12 +482,15 @@ Deleting a collage never deletes photos or exported files.
 slider around 0, applied to the whole photo, with a live preview.
 
 **Shared editing rules (items 20–23)**
-- **Entry:** an **Edit** button in the single photo view opens one editor with Crop, Adjust, Brush
-  and Select (magic wand) tools. *Open:* where the button goes, since the top bar is full.
-- **Saving:** *suggestion:* a **new file** next to the original (`DSC01234_edit.jpg`). The
-  original is never changed. Ratings, labels, EXIF and the capture date are copied over.
-  *Open:* overwrite instead? Does the edited copy appear in the session next to the original,
-  replace it, or not appear at all?
+- **Entry (decided):** an **Edit** button in the single photo view opens one editor with Crop,
+  Adjust, Brush and Select (magic wand) tools. The photo view's top bar becomes:
+  back · name · **Info · Share · Edit · ⋮**, and the ⋮ menu holds **Settings** and **Move to bin**
+  (Restore in the Bin view).
+- **Saving (decided):** a **new file** next to the original with a postfix (`DSC01234_edit.jpg`,
+  then `_edit_1`…). The source file is never changed. Ratings, labels, EXIF and the capture date
+  are copied over.
+- **In the session (decided):** the edited copy appears **next to the original** (sorted right
+  after it), as a normal photo of the session.
 - **Re-editable:** the app keeps the edit steps (crop, sliders, brush masks), so reopening Edit
   continues where you stopped, until you save.
 - **Full quality:** the preview is computed at screen size for speed; saving re-computes everything
@@ -513,10 +516,11 @@ slider around 0, applied to the whole photo, with a live preview.
   desaturate the background).
 
 **Open questions**
-- Is the brush strength fixed per stroke (Snapseed-like levels), or do repeated strokes add up?
-  *Suggestion:* fixed; painting twice doesn't double it.
-- "Up to 1 pixel": is it enough that the brush can be smaller than one photo pixel when fully
-  zoomed in, or do you also want an explicit 1-pixel brush?
+**Decided**
+- **Strength is fixed per stroke:** painting the same spot again doesn't add up. The strength is set
+  with the slider below (e.g. exposure +0.7).
+- **Zoom until a single photo pixel is clearly visible** (larger than the brush). When one zoomed
+  pixel is bigger than the brush, touching it changes exactly that pixel.
 
 ---
 
@@ -601,12 +605,9 @@ friends. Label those photos "Anna & Mark" and later send them only those.
 - To consider: what Google Photos, Samsung Gallery and Windows show from it; whether to also write
   the IPTC keywords block for older software; reading existing keywords when photos are added.
 
-**Open question: the existing colour labels**
-The app already has 5 Lightroom colour labels (palette button, colour dots on thumbnails,
-colour filter, "Rate" bulk dialog, stored as xmp:Label). With the palette button replaced, should
-the colour labels:
-- a) be **removed** completely (custom labels replace them), or
-- b) **stay** but move elsewhere (e.g. inside the Labels panel as a colour row)?
+**Colour labels (decided):** the existing 5 colour labels stay, as a row of colour dots inside the
+new Labels panel (single photo and batch). Thumbnail dots, the colour filter and xmp:Label
+storage stay as they are.
 
 ---
 
