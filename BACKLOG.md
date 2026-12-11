@@ -608,20 +608,21 @@ storage stay as they are.
 
 ---
 
-## 26. Sony RAW (.ARW) support
+## 26. Sony RAW (.ARW) support (LATER STAGE)
 
 **Goal.** The app currently recognises RAW only as DNG. Sony cameras (a6700) save RAW as **.ARW**.
 
 **Behaviour**
 - ARW files are shown in Add photos and in sessions like other photos.
-- **ARW + JPEG with the same name** count as one photo (RAW badge), exactly like DNG pairs today:
-  rating, bin, move, copy and delete act on both files.
-- **ARW-only photos** are shown from the JPEG preview that Sony embeds inside every ARW.
+- **Each ARW is its own photo (decided)**, even when a JPEG with the same name exists. It is not
+  paired with that JPEG; it has its own rating, bin, move, copy and delete, and a **RAW badge**.
+  (DNG pairing stays as it is today.)
+- ARW photos are shown from the JPEG preview that Sony embeds inside every ARW.
 - **Ratings and labels for ARW:** written into a **sidecar file** `DSC01234.xmp` next to the ARW.
   This is the standard way for Lightroom with proprietary RAW formats, which it never writes into.
   The sidecar moves, copies and gets deleted together with the ARW.
-- **Editing (items 20–23):** a pair is edited through its JPEG. An ARW-only photo is edited from
-  its embedded preview and saved as a JPEG `_edit` file.
+- **Editing (items 20–23):** an ARW is edited from its embedded preview and saved as a JPEG
+  `_edit` file.
 
 **To verify on real a6700 files before building**
 - The resolution of the embedded preview: it determines the zoom and editing quality for ARW-only
