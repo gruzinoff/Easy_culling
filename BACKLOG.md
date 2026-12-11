@@ -456,7 +456,7 @@ Deleting a collage never deletes photos or exported files.
 
 ---
 
-## 20. Crop a photo (culling)
+## 20. Crop a photo (culling) (DONE: build 18)
 
 **Goal.** Crop a single photo while culling.
 
@@ -470,7 +470,7 @@ Deleting a collage never deletes photos or exported files.
 
 ---
 
-## 21. Photo adjustments (whole photo)
+## 21. Photo adjustments (whole photo) (DONE: build 18)
 
 **Adjustments:** brightness/exposure, contrast, highlights, shadows, warmth, saturation. Each is a
 slider around 0, applied to the whole photo, with a live preview.
@@ -493,7 +493,7 @@ slider around 0, applied to the whole photo, with a live preview.
 
 ---
 
-## 22. Brush: local adjustments painted with a finger (Snapseed-style)
+## 22. Brush: local adjustments painted with a finger (Snapseed-style) (DONE: build 18)
 
 **Behaviour**
 - Choose **Brush**, then an adjustment (exposure, contrast, highlights, shadows, warmth,
@@ -518,7 +518,7 @@ slider around 0, applied to the whole photo, with a live preview.
 
 ---
 
-## 23. Magic wand: tap an object to select it
+## 23. Magic wand: tap an object to select it (DONE: build 18)
 
 **Behaviour**
 - In **Select**, tap a person or object. The app computes a **mask** of that object, shown as a
@@ -539,7 +539,7 @@ the brush, then the magic wand.
 
 ---
 
-## 24. Copy photos to a folder (next to Move)
+## 24. Copy photos to a folder (next to Move) (DONE: build 18)
 
 **Behaviour**
 - In the gallery's selection mode, **Copy** is a separate action next to **Move**:
@@ -560,7 +560,7 @@ the brush, then the magic wand.
 
 ---
 
-## 25. Custom labels (per session, with suggestions), written into the photos
+## 25. Custom labels (per session, with suggestions), written into the photos (DONE: build 18)
 
 **Goal.** Group photos by any word or phrase. Example: two weeks of vacation, two days with
 friends. Label those photos "Anna & Mark" and later send them only those.
