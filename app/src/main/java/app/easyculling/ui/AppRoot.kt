@@ -49,6 +49,7 @@ sealed interface Screen {
     data class Gallery(val sid: String) : Screen
     data class Viewer(val sid: String, val ids: List<Long>, val startId: Long, val fromBin: Boolean) : Screen
     data class Compare(val sid: String, val a: Long, val b: Long) : Screen
+    data class Editor(val sid: String, val photoId: Long) : Screen
     data class MoveTarget(val sid: String, val ids: List<Long>, val copy: Boolean = false) : Screen
 }
 
@@ -133,6 +134,7 @@ fun AppRoot() {
             is Screen.Picker -> top.sid
             is Screen.Viewer -> top.sid
             is Screen.Compare -> top.sid
+            is Screen.Editor -> top.sid
             is Screen.MoveTarget -> top.sid
             Screen.Sessions, Screen.CollageNew, is Screen.Collage, is Screen.CollageLayoutEdit,
             is Screen.CollagePicker, is Screen.CollageCrop -> null
@@ -210,7 +212,9 @@ fun AppRoot() {
                 nav.gallery(s.sid).returnTo = last
                 nav.pop()
             },
+            onEdit = { id -> nav.push(Screen.Editor(s.sid, id)) },
         )
+        is Screen.Editor -> EditorScreen(sid = s.sid, photoId = s.photoId, onDone = { nav.pop() })
         is Screen.Compare -> CompareScreen(sid = s.sid, a = s.a, b = s.b, onBack = { nav.pop() })
         is Screen.MoveTarget -> FolderPickerScreen(
             sid = s.sid,
