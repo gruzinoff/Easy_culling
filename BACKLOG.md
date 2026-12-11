@@ -476,7 +476,72 @@ Deleting a collage never deletes photos or exported files.
 
 ---
 
-## 21. Copy photos to a folder (next to Move)
+## 21. Photo adjustments (whole photo)
+
+**Adjustments:** brightness/exposure, contrast, highlights, shadows, warmth, saturation. Each is a
+slider around 0, applied to the whole photo, with a live preview.
+
+**Shared editing rules (items 20–23)**
+- **Entry:** an **Edit** button in the single photo view opens one editor with Crop, Adjust, Brush
+  and Select (magic wand) tools. *Open:* where the button goes, since the top bar is full.
+- **Saving:** *suggestion:* a **new file** next to the original (`DSC01234_edit.jpg`). The
+  original is never changed. Ratings, labels, EXIF and the capture date are copied over.
+  *Open:* overwrite instead? Does the edited copy appear in the session next to the original,
+  replace it, or not appear at all?
+- **Re-editable:** the app keeps the edit steps (crop, sliders, brush masks), so reopening Edit
+  continues where you stopped, until you save.
+- **Full quality:** the preview is computed at screen size for speed; saving re-computes everything
+  at full resolution. Built on GPU shaders, which this Android version supports.
+- **RAW (DNG):** *suggestion:* edit the JPEG of a pair; RAW-only photos are not editable at first.
+
+---
+
+## 22. Brush: local adjustments painted with a finger (Snapseed-style)
+
+**Behaviour**
+- Choose **Brush**, then an adjustment (exposure, contrast, highlights, shadows, warmth,
+  saturation) and its **amount** (e.g. exposure +0.7), and paint on the photo with one finger.
+  Painted areas get that adjustment.
+- **The brush has a constant size on screen**, about a fingertip (≈ 10 mm). Zooming in makes it
+  cover fewer photo pixels, so it gets more precise.
+- **Zoom is effectively unlimited**: zoom in until one photo pixel is bigger than the brush, so the
+  brush can touch a single pixel. Unlike Snapseed, which caps the zoom.
+- **Two fingers** pan and zoom; **one finger** paints.
+- **Eraser** mode to remove painted parts, **soft edge** (feather), **show mask** toggle
+  (red overlay of the painted area), undo/redo per stroke.
+- Several brush layers at once, each with its own adjustment and mask (e.g. brighten the face +
+  desaturate the background).
+
+**Open questions**
+- Is the brush strength fixed per stroke (Snapseed-like levels), or do repeated strokes add up?
+  *Suggestion:* fixed; painting twice doesn't double it.
+- "Up to 1 pixel": is it enough that the brush can be smaller than one photo pixel when fully
+  zoomed in, or do you also want an explicit 1-pixel brush?
+
+---
+
+## 23. Magic wand: tap an object to select it
+
+**Behaviour**
+- In **Select**, tap a person or object. The app computes a **mask** of that object, shown as a
+  tinted overlay. Tap more objects to add them.
+- The mask becomes a layer like a brush layer: apply any adjustment to it (e.g. exposure +0.5 on
+  a person). Option to **invert** (adjust everything except the person).
+- **Refine** the mask with the brush (add) and the eraser (remove), with the same unlimited zoom.
+
+**Technology (to confirm before building)**
+- *Candidate:* Google's **MediaPipe Interactive Segmenter**, which runs fully on the phone (no
+  upload) and is made for "tap a point → mask of the object". Alternative: ML Kit Subject
+  Segmentation (via Google Play services).
+- Adds a few MB to the app for the model. Quality on hair and fine edges to be checked on real
+  photos; the brush and eraser cover the rest.
+
+**Suggested order for building 20–23:** crop + whole-photo adjustments + saving (one build), then
+the brush, then the magic wand.
+
+---
+
+## 24. Copy photos to a folder (next to Move)
 
 **Behaviour**
 - In the gallery's selection mode, **Copy** is a separate action next to **Move**:
@@ -494,7 +559,7 @@ Deleting a collage never deletes photos or exported files.
 
 ---
 
-## 22. Custom labels (per session, with suggestions), written into the photos
+## 25. Custom labels (per session, with suggestions), written into the photos
 
 **Goal.** Group photos by any word or phrase. Example: two weeks of vacation, two days with
 friends. Label those photos "Anna & Mark" and later send them only those.
@@ -545,7 +610,7 @@ the colour labels:
 
 ---
 
-## 23. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 22)
+## 26. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
 
 **Goal.** Attach a short piece of text to one photo (single photo view) or many at once (gallery
 selection), so the photo can be found later, for example "Lisbon, Alfama, sunset" or "Masha's
