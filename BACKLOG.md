@@ -594,13 +594,13 @@ friends. Label those photos "Anna & Mark" and later send them only those.
 - It combines with the stars and culled filters, as today.
 - The "Filter: …" description includes the labels.
 
-**Metadata (to decide before building)**
-- Labels should also be written **into the photo files**, so they survive moving and copying and
-  can be found in other apps.
-- *Candidate:* XMP **dc:subject** (the standard "keywords" field; Lightroom shows it as keywords),
-  in the JPEG and in the DNG, like ratings today.
-- To consider: what Google Photos, Samsung Gallery and Windows show from it; whether to also write
-  the IPTC keywords block for older software; reading existing keywords when photos are added.
+**Metadata (decided): labels are written inside the photo, into three keyword fields**
+- **XMP dc:subject** (Lightroom, Bridge, darktable…), **EXIF XPKeywords** (Windows Explorer
+  "Tags") and **IPTC Keywords** (older and professional software). DNG gets XMP and XPKeywords.
+- When photos are added, existing keywords are read back from any of the three.
+- Google Photos and Samsung Gallery don't show keywords. They should still keep them inside the file
+  with "Original quality" backup. **Test:** label a photo, let it back up, download it from Google
+  Photos, add it to a session, and check that the labels come back.
 
 **Colour labels (decided):** the existing 5 colour labels stay, as a row of colour dots inside the
 new Labels panel (single photo and batch). Thumbnail dots, the colour filter and xmp:Label
