@@ -456,7 +456,96 @@ Deleting a collage never deletes photos or exported files.
 
 ---
 
-## 20. Describe photos with text, for finding them later (ON HOLD)
+## 20. Crop a photo (culling)
+
+**Goal.** Crop a single photo while culling.
+
+**Open questions (to decide before building)**
+- **Where the result goes:**
+  - a) a **new file** next to the original (e.g. `DSC01234_crop.jpg`), with the original kept;
+  - b) **overwrite the original** (the uncropped picture is lost);
+  - c) **non-destructive**: the crop is stored in the file's metadata (Lightroom's crop fields) and
+    the image itself is unchanged. Only Lightroom/Camera Raw would show the crop; Google Photos and
+    the phone gallery would show the full photo.
+  - *Suggestion:* a). It is the only option that is both safe and visible everywhere.
+- **Ratio presets:** free, original, 1:1, 4:5, 3:2, 16:9?
+- **Rotate / straighten:** 90° turns and/or fine straightening, or crop only?
+- **RAW (DNG) photos:** crop only the JPEG of a pair, or skip RAW-only photos?
+- **Entry point:** a crop button in the single photo view (where?) and/or in the gallery selection
+  bar for one photo?
+
+---
+
+## 21. Copy photos to a folder (next to Move)
+
+**Behaviour**
+- In the gallery's selection mode, **Copy** is a separate action next to **Move**:
+  - **Move**: only moves, as today. Photos become culled.
+  - **Copy**: only copies to the chosen folder, with the same folder browser. The originals stay
+    where they are.
+- JPEG and its RAW are copied together. An existing file is never overwritten (`_1` suffix).
+  Ratings and labels travel inside the copied files.
+- Result message: "Copied 12 of 12 photos to Pictures/Friends". Copies are logged in the activity log.
+
+**Open questions**
+- **Does a copied photo change state in the session?** *Suggestion:* no change; it is not culled.
+  Optionally a small "copied" marker, but nothing that affects filters or finishing.
+- **Should Move keepers also get a "Copy keepers" variant?** *Suggestion:* not for now.
+
+---
+
+## 22. Custom labels (per session, with suggestions), written into the photos
+
+**Goal.** Group photos by any word or phrase. Example: two weeks of vacation, two days with
+friends. Label those photos "Anna & Mark" and later send them only those.
+
+**Labels**
+- Labels are **created per session**. Labels from previous sessions are offered as **suggestions,
+  most recently used first**.
+- A photo can have **several labels**.
+
+**Single photo view**
+- The **palette button is replaced by a "Labels" button** (small label icon + text "Labels").
+- The photo's labels are shown **above the stars as chips**: semi-transparent fill, solid
+  (non-transparent) outline. Tapping a chip removes the label from the photo (undoable via the
+  undo button).
+- The Labels button opens a small panel with:
+  - the session's labels: tap to add to or remove from this photo;
+  - suggestions from earlier sessions;
+  - a field to create a new label.
+
+**Gallery (batch)**
+- In selection mode, a **Labels** action opens the same panel for all selected photos:
+  - tap a label to add it to all selected photos; if all of them already have it, tap again to
+    remove it from all;
+  - a label that only some selected photos have is shown as partial (e.g. dashed outline);
+  - create a new label right there.
+- Undo from the snackbar.
+
+**Filter**
+- The filter panel lists the session's labels as chips. Selecting one shows photos with that label;
+  selecting several shows photos that have **any** of them.
+- It combines with the stars and culled filters, as today.
+- The "Filter: …" description includes the labels.
+
+**Metadata (to decide before building)**
+- Labels should also be written **into the photo files**, so they survive moving and copying and
+  can be found in other apps.
+- *Candidate:* XMP **dc:subject** (the standard "keywords" field; Lightroom shows it as keywords),
+  in the JPEG and in the DNG, like ratings today.
+- To consider: what Google Photos, Samsung Gallery and Windows show from it; whether to also write
+  the IPTC keywords block for older software; reading existing keywords when photos are added.
+
+**Open question: the existing colour labels**
+The app already has 5 Lightroom colour labels (palette button, colour dots on thumbnails,
+colour filter, "Rate" bulk dialog, stored as xmp:Label). With the palette button replaced, should
+the colour labels:
+- a) be **removed** completely (custom labels replace them), or
+- b) **stay** but move elsewhere (e.g. inside the Labels panel as a colour row)?
+
+---
+
+## 23. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 22)
 
 **Goal.** Attach a short piece of text to one photo (single photo view) or many at once (gallery
 selection), so the photo can be found later, for example "Lisbon, Alfama, sunset" or "Masha's
