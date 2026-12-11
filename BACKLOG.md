@@ -460,19 +460,13 @@ Deleting a collage never deletes photos or exported files.
 
 **Goal.** Crop a single photo while culling.
 
-**Open questions (to decide before building)**
-- **Where the result goes:**
-  - a) a **new file** next to the original (e.g. `DSC01234_crop.jpg`), with the original kept;
-  - b) **overwrite the original** (the uncropped picture is lost);
-  - c) **non-destructive**: the crop is stored in the file's metadata (Lightroom's crop fields) and
-    the image itself is unchanged. Only Lightroom/Camera Raw would show the crop; Google Photos and
-    the phone gallery would show the full photo.
-  - *Suggestion:* a). It is the only option that is both safe and visible everywhere.
-- **Ratio presets:** free, original, 1:1, 4:5, 3:2, 16:9?
-- **Rotate / straighten:** 90° turns and/or fine straightening, or crop only?
-- **RAW (DNG) photos:** crop only the JPEG of a pair, or skip RAW-only photos?
-- **Entry point:** a crop button in the single photo view (where?) and/or in the gallery selection
-  bar for one photo?
+**Decided**
+- Part of the **Edit** editor (item 21). Saved as a new `_edit` file next to the original, which
+  is never changed.
+- **Ratio presets, in this order:** **Original**, **Free**, **3:4**, **9:16**, **1:1**, **2:3**,
+  plus a **portrait/landscape flip** (3:4 ↔ 4:3 etc.).
+- **Rotation:** **90° turn** button plus a **straighten slider** (about ±45°) for tilted horizons.
+  The crop frame stays inside the rotated photo.
 
 ---
 
@@ -556,10 +550,13 @@ the brush, then the magic wand.
   Ratings and labels travel inside the copied files.
 - Result message: "Copied 12 of 12 photos to Pictures/Friends". Copies are logged in the activity log.
 
-**Open questions**
-- **Does a copied photo change state in the session?** *Suggestion:* no change; it is not culled.
-  Optionally a small "copied" marker, but nothing that affects filters or finishing.
-- **Should Move keepers also get a "Copy keepers" variant?** *Suggestion:* not for now.
+**Decided**
+- A copied photo is **not culled** and otherwise unchanged in the session, but gets a **small
+  "copied" badge** on its thumbnail. The single photo view shows "Copied → Pictures/Friends"
+  (tap opens the folder). This is so a later duplicate clean-up doesn't remove copies that were
+  made on purpose.
+- If the same photo is copied several times, the badge stays and the folders are listed.
+- **No "Copy keepers"** for now.
 
 ---
 
@@ -611,7 +608,30 @@ storage stay as they are.
 
 ---
 
-## 26. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
+## 26. Sony RAW (.ARW) support
+
+**Goal.** The app currently recognises RAW only as DNG. Sony cameras (a6700) save RAW as **.ARW**.
+
+**Behaviour**
+- ARW files are shown in Add photos and in sessions like other photos.
+- **ARW + JPEG with the same name** count as one photo (RAW badge), exactly like DNG pairs today:
+  rating, bin, move, copy and delete act on both files.
+- **ARW-only photos** are shown from the JPEG preview that Sony embeds inside every ARW.
+- **Ratings and labels for ARW:** written into a **sidecar file** `DSC01234.xmp` next to the ARW.
+  This is the standard way for Lightroom with proprietary RAW formats, which it never writes into.
+  The sidecar moves, copies and gets deleted together with the ARW.
+- **Editing (items 20–23):** a pair is edited through its JPEG. An ARW-only photo is edited from
+  its embedded preview and saved as a JPEG `_edit` file.
+
+**To verify on real a6700 files before building**
+- The resolution of the embedded preview: it determines the zoom and editing quality for ARW-only
+  photos.
+- Whether Android's built-in decoder or media index handles ARW at all; otherwise the app reads
+  the embedded preview itself.
+
+---
+
+## 27. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
 
 **Goal.** Attach a short piece of text to one photo (single photo view) or many at once (gallery
 selection), so the photo can be found later, for example "Lisbon, Alfama, sunset" or "Masha's
