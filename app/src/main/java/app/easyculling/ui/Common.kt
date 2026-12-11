@@ -195,7 +195,7 @@ fun BarAction(
     Column(
         modifier
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .padding(horizontal = 2.dp, vertical = 6.dp)
             .alpha(if (enabled) 1f else 0.35f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

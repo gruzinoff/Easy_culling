@@ -9,6 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.Redo
@@ -104,6 +109,7 @@ fun ViewerScreen(
     startId: Long,
     fromBin: Boolean,
     onBack: (lastId: Long?) -> Unit,
+    onEdit: (photoId: Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val repo = context.app.repo
@@ -136,6 +142,7 @@ fun ViewerScreen(
 
     var showLabels by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var topMenu by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf<Int?>(null) }
 
@@ -225,24 +232,37 @@ fun ViewerScreen(
                     val raw = if (current?.hasRaw == true) " · RAW" else ""
                     Text("${pager.currentPage + 1} / ${ids.size}$raw${if (fromBin) " · in bin" else ""}", color = Color.LightGray, fontSize = 12.sp)
                     current?.culledTo?.let { CulledChip(it, Modifier.padding(top = 3.dp)) }
+                    current?.copiedTo?.lastOrNull()?.let { CopiedChip(it, Modifier.padding(top = 3.dp)) }
                 }
                 IconButton(onClick = { showInfo = true }) { Icon(Icons.Outlined.Info, "Info", tint = Color.White) }
-                IconButton(onClick = { showSettings = true }) { Icon(Icons.Outlined.Settings, "Settings", tint = Color.White) }
                 IconButton(onClick = { current?.let { FileOps.share(context, listOf(it)) } }) {
                     Icon(Icons.Outlined.Share, "Share", tint = Color.White)
                 }
-                if (fromBin) {
-                    IconButton(onClick = {
-                        val p = current ?: return@IconButton
-                        record(repo.restore(sid, listOf(p.id)))
-                    }) { Icon(Icons.Outlined.Restore, "Restore", tint = Color.White) }
-                } else {
-                    // Culled photos (keepers already moved out) can't be sent to the bin.
-                    val canBin = current?.isCulled == false
-                    IconButton(enabled = canBin, onClick = {
-                        val p = current ?: return@IconButton
-                        record(repo.moveToBin(sid, listOf(p.id)))
-                    }) { Icon(Icons.Outlined.Delete, "Move to bin", tint = if (canBin) Color.White else Color.Gray) }
+                IconButton(onClick = { current?.let { onEdit(it.id) } }, enabled = !fromBin) {
+                    Icon(Icons.Outlined.Edit, "Edit", tint = if (fromBin) Color.Gray else Color.White)
+                }
+                Box {
+                    IconButton(onClick = { topMenu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = Color.White) }
+                    DropdownMenu(expanded = topMenu, onDismissRequest = { topMenu = false }) {
+                        if (fromBin) {
+                            DropdownMenuItem(text = { Text("Restore to gallery") }, onClick = {
+                                topMenu = false
+                                current?.let { record(repo.restore(sid, listOf(it.id))) }
+                            })
+                        } else {
+                            // Culled photos (keepers already moved out) can't be sent to the bin.
+                            val canBin = current?.isCulled == false
+                            DropdownMenuItem(
+                                text = { Text(if (canBin) "Move to bin" else "Move to bin (culled photos are kept)") },
+                                enabled = canBin,
+                                onClick = {
+                                    topMenu = false
+                                    current?.let { record(repo.moveToBin(sid, listOf(it.id))) }
+                                },
+                            )
+                        }
+                        DropdownMenuItem(text = { Text("Settings") }, onClick = { topMenu = false; showSettings = true })
+                    }
                 }
             }
           }
@@ -257,13 +277,14 @@ fun ViewerScreen(
                         .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))))
                         .windowInsetsPadding(WindowInsets.navigationBars)
                         .padding(bottom = 8.dp, top = 12.dp),
-                    horizontalAlignment = Alignment.End,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (showLabels && current != null) {
-                        LabelRow(current.label, Modifier.padding(end = 8.dp)) { l ->
-                            showLabels = false
-                            record(repo.setLabel(sid, listOf(current.id), if (current.label == l) 0 else l))
-                        }
+                    current?.let { p ->
+                        TagChips(
+                            p.tagList,
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                            onRemove = if (fromBin) null else { t -> record(repo.setTag(sid, listOf(p.id), t, false)) },
+                        )
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -276,11 +297,11 @@ fun ViewerScreen(
                         }
                         StarBar(rating = current?.rating ?: 0, onRate = ::rate)
                         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            IconButton(onClick = { showLabels = !showLabels }, enabled = !fromBin) {
-                                val c = current?.let { labelColor(it.label) }
-                                if (c != null) Box(Modifier.size(22.dp).background(c, CircleShape).border(1.5.dp, Color.White, CircleShape))
-                                else Icon(Icons.Outlined.Palette, "Colour label", tint = if (fromBin) Color.Gray else Color.White)
-                            }
+                            LabelsButton(
+                                colour = current?.let { labelColor(it.label) },
+                                enabled = !fromBin,
+                                onClick = { showLabels = true },
+                            )
                         }
                     }
                 }
@@ -306,6 +327,20 @@ fun ViewerScreen(
 
     if (showInfo && current != null) InfoSheet(current) { showInfo = false }
     if (showSettings) SettingsDialog { showSettings = false }
+    if (showLabels && current != null && session != null) {
+        val p = current
+        LabelsSheet(
+            photos = listOf(p),
+            sessionLabels = session.labels,
+            suggestions = prefs.recentLabels(),
+            onToggle = { tag, add ->
+                record(repo.setTag(sid, listOf(p.id), tag, add))
+                if (add) prefs.touchLabels(listOf(tag))
+            },
+            onColor = { l -> record(repo.setLabel(sid, listOf(p.id), l)) },
+            onDismiss = { showLabels = false },
+        )
+    }
 }
 
 @Composable
@@ -473,3 +508,27 @@ private fun readInfo(p: Photo): List<InfoRow> {
 }
 
 private fun mb(bytes: Long) = "%.1f MB".format(bytes / 1_048_576.0)
+
+/** Bottom-right button: label icon + "Labels", with the colour label shown as a dot. */
+@Composable
+private fun LabelsButton(colour: Color?, enabled: Boolean, onClick: () -> Unit) {
+    val tint = if (enabled) Color.White else Color.Gray
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box {
+            Icon(Icons.AutoMirrored.Outlined.Label, "Labels", tint = tint)
+            if (colour != null) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).size(10.dp)
+                        .background(colour, CircleShape).border(1.dp, Color.Black, CircleShape),
+                )
+            }
+        }
+        Text("Labels", color = tint, fontSize = 10.sp)
+    }
+}

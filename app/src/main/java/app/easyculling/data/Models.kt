@@ -17,7 +17,13 @@ data class Photo(
     val binnedAt: Long = 0,
     /** Folder the photo was moved to (culled), or null while it is still in its import folder. */
     val culledTo: String? = null,
+    /** Custom labels (keywords). null = never read/set, so the file's keywords are left alone. */
+    val tags: List<String>? = null,
+    /** Folders this photo was copied to (shown as a "copied" badge). */
+    val copiedTo: List<String> = emptyList(),
 ) {
+    val tagList: List<String> get() = tags.orEmpty()
+    val isCopied: Boolean get() = copiedTo.isNotEmpty()
     val isCulled: Boolean get() = culledTo != null
     /** Neither culled nor removed: still waiting for a decision (in the gallery or the bin). */
     val isOpen: Boolean get() = culledTo == null
@@ -42,6 +48,8 @@ data class Session(
     val activeMillis: Long = 0,
     /** False for sessions created before time tracking existed. */
     val tracksTime: Boolean = false,
+    /** Custom labels defined in this session, in creation order. */
+    val labels: List<String> = emptyList(),
 ) {
     val active: List<Photo> get() = photos.filter { !it.inBin }
     val bin: List<Photo> get() = photos.filter { it.inBin }
@@ -72,8 +80,11 @@ data class RatingFilter(
     val unratedOnly: Boolean = false,
     val labels: Set<Int> = emptySet(),
     val culled: CulledMode = CulledMode.SHOW,
+    /** Custom labels: photos with any of these. */
+    val tags: Set<String> = emptySet(),
 ) {
-    val isActive: Boolean get() = stars > 0 || unratedOnly || labels.isNotEmpty() || culled != CulledMode.SHOW
+    val isActive: Boolean get() =
+        stars > 0 || unratedOnly || labels.isNotEmpty() || culled != CulledMode.SHOW || tags.isNotEmpty()
 
     /** Plain-words summary, e.g. "below 3★ · only culled". */
     fun describe(labelNames: List<String>): String {
@@ -90,6 +101,7 @@ data class RatingFilter(
             parts += labels.sorted().mapNotNull { labelNames.getOrNull(it - 1) }.joinToString(", ") +
                 if (labels.size == 1) " label" else " labels"
         }
+        if (tags.isNotEmpty()) parts += tags.sorted().joinToString(", ")
         when (culled) {
             CulledMode.ONLY -> parts += "only culled"
             CulledMode.HIDE -> parts += "hide culled"
@@ -111,7 +123,8 @@ data class RatingFilter(
             CulledMode.ONLY -> p.isCulled
             CulledMode.HIDE -> !p.isCulled
         }
-        return ratingOk && culledOk && (labels.isEmpty() || p.label in labels)
+        val tagsOk = tags.isEmpty() || p.tagList.any { it in tags }
+        return ratingOk && culledOk && tagsOk && (labels.isEmpty() || p.label in labels)
     }
 }
 

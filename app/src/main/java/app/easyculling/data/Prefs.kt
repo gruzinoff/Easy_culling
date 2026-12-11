@@ -37,6 +37,28 @@ class Prefs(context: Context) {
     var keepersThreshold by mutableIntStateOf(sp.getInt("keepersThreshold", 3))
         private set
 
+    // ---- custom labels used before (suggestions), name -> last used time ----
+    private val recent: MutableMap<String, Long> = runCatching {
+        val o = org.json.JSONObject(sp.getString("recentLabels", "{}")!!)
+        o.keys().asSequence().associateWith { o.getLong(it) }.toMutableMap()
+    }.getOrDefault(mutableMapOf())
+    /** Bumped whenever [recentLabels] changes, so Compose re-reads it. */
+    var recentVersion by mutableIntStateOf(0)
+        private set
+
+    /** Labels used in any session, most recently used first. */
+    fun recentLabels(): List<String> {
+        @Suppress("UNUSED_VARIABLE") val v = recentVersion
+        return recent.entries.sortedByDescending { it.value }.map { it.key }
+    }
+
+    fun touchLabels(names: Collection<String>) {
+        val now = System.currentTimeMillis()
+        names.map { it.trim() }.filter { it.isNotEmpty() }.forEach { recent[it] = now }
+        sp.edit().putString("recentLabels", org.json.JSONObject(recent.mapValues { it.value }).toString()).apply()
+        recentVersion++
+    }
+
     // ---- remembered UI state ----
     var controlsVisible by mutableStateOf(sp.getBoolean("controlsVisible", true))
         private set

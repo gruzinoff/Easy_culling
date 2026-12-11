@@ -193,9 +193,12 @@ fun CulledFolderSetup(onDone: () -> Unit) {
     )
 }
 
-/** Move the selected photos to a folder (pre-set to the culled folder). They become culled. */
+/**
+ * Move the selected photos to a folder (pre-set to the culled folder; they become culled), or,
+ * with [copy], copy them there (originals stay; they get a "copied" badge).
+ */
 @Composable
-fun FolderPickerScreen(sid: String, ids: List<Long>, onBack: () -> Unit, onMoved: (String) -> Unit) {
+fun FolderPickerScreen(sid: String, ids: List<Long>, onBack: () -> Unit, onMoved: (String) -> Unit, copy: Boolean = false) {
     val context = LocalContext.current
     val repo = context.app.repo
     val prefs = context.app.prefs
@@ -205,9 +208,9 @@ fun FolderPickerScreen(sid: String, ids: List<Long>, onBack: () -> Unit, onMoved
     var doneMessage by remember { mutableStateOf("") }
 
     FolderBrowser(
-        title = "Move ${ids.size} photos",
-        initialDir = prefs.culledFolder ?: prefs.lastMoveDir,
-        confirmLabel = "Move here",
+        title = if (copy) "Copy ${ids.size} photos" else "Move ${ids.size} photos",
+        initialDir = if (copy) prefs.lastMoveDir else (prefs.culledFolder ?: prefs.lastMoveDir),
+        confirmLabel = if (copy) "Copy here" else "Move here",
         cancelLabel = "Cancel",
         busyProgress = progress,
         onCancel = onBack,
@@ -215,10 +218,16 @@ fun FolderPickerScreen(sid: String, ids: List<Long>, onBack: () -> Unit, onMoved
             val photos = repo.session(sid)?.photos?.filter { it.id in ids.toSet() } ?: emptyList()
             progress = 0f
             scope.launch {
-                val r = moveAndMarkCulled(context, sid, photos, dir) { progress = it }
+                val r = if (copy) {
+                    repo.metadata.flush()
+                    FileOps.copy(context, photos, dir) { i -> progress = i.toFloat() / photos.size.coerceAtLeast(1) }
+                        .also { repo.markCopied(sid, it.done, dir.path) }
+                } else {
+                    moveAndMarkCulled(context, sid, photos, dir) { progress = it }
+                }
                 prefs.updateLastMoveDir(dir.path)
                 progress = null
-                doneMessage = "Moved ${r.done.size} of ${photos.size} photos to ${FileOps.displayPath(dir.path)}"
+                doneMessage = "${if (copy) "Copied" else "Moved"} ${r.done.size} of ${photos.size} photos to ${FileOps.displayPath(dir.path)}"
                 if (r.errors.isEmpty()) onMoved(doneMessage) else errors = r.errors
             }
         },
@@ -227,7 +236,7 @@ fun FolderPickerScreen(sid: String, ids: List<Long>, onBack: () -> Unit, onMoved
     errors?.let { e ->
         AlertDialog(
             onDismissRequest = { errors = null; onMoved(doneMessage) },
-            title = { Text("${e.size} of ${ids.size} photos were not moved") },
+            title = { Text("${e.size} of ${ids.size} photos were not ${if (copy) "copied" else "moved"}") },
             text = { Text(e.take(8).joinToString("\n")) },
             confirmButton = { Button(onClick = { errors = null; onMoved(doneMessage) }) { Text("OK") } },
         )

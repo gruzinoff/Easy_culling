@@ -1,13 +1,15 @@
 package app.easyculling.meta
 
 /**
- * Minimal, text-level XMP editing for the two properties this app owns:
- * xmp:Rating (0..5, Lightroom/Bridge compatible) and xmp:Label (colour label).
+ * Minimal, text-level XMP editing for the properties this app owns:
+ * xmp:Rating (0..5, Lightroom/Bridge compatible), xmp:Label (colour label) and dc:subject
+ * (keywords = the app's custom labels).
  *
  * Everything else inside the packet is preserved byte for byte.
  */
 object Xmp {
     const val NS_XMP = "http://ns.adobe.com/xap/1.0/"
+    const val NS_DC = "http://purl.org/dc/elements/1.1/"
 
     /** Lightroom's default colour label names, indexed by label id 1..5. */
     val LABEL_NAMES = listOf("Red", "Yellow", "Green", "Blue", "Purple")
@@ -21,9 +23,14 @@ object Xmp {
     private val labelAttr = Regex("""\s(?:xmp|xap):Label\s*=\s*(["'])([^"']*)\1""")
     private val labelElem = Regex("""<(xmp|xap):Label>([^<]*)</\1:Label>""")
 
+    private val subjectElem = Regex("""<dc:subject>.*?</dc:subject>|<dc:subject\s*/>""", RegexOption.DOT_MATCHES_ALL)
+    private val subjectItems = Regex("""<rdf:li[^>]*>(.*?)</rdf:li>""", RegexOption.DOT_MATCHES_ALL)
+
     /** The description element this app writes; removed when it becomes empty. */
-    private val emptyOwnDescription =
-        Regex("""<rdf:Description rdf:about=""\s+xmlns:xmp="http://ns\.adobe\.com/xap/1\.0/"\s*/>\n?""")
+    private val emptyOwnDescription = Regex(
+        """<rdf:Description rdf:about=""\s+xmlns:xmp="http://ns\.adobe\.com/xap/1\.0/"""" +
+            """(?:\s+xmlns:dc="http://purl\.org/dc/elements/1\.1/")?\s*(?:/>|>\s*</rdf:Description>)\n?""",
+    )
 
     private val paddingBeforeEnd = Regex("""\s*(<\?xpacket\s+end=)""")
 
@@ -35,36 +42,57 @@ object Xmp {
             "</x:xmpmeta>\n" +
             "<?xpacket end=\"w\"?>"
 
-    data class Values(val rating: Int, val label: Int)
+    /** [keywords] is null when the packet has no dc:subject at all. */
+    data class Values(val rating: Int, val label: Int, val keywords: List<String>? = null)
 
     fun read(xml: String?): Values {
         if (xml == null) return Values(0, 0)
         val r = (ratingAttr.find(xml)?.groupValues?.get(2) ?: ratingElem.find(xml)?.groupValues?.get(2))
             ?.toDoubleOrNull()?.toInt() ?: 0
         val l = labelAttr.find(xml)?.groupValues?.get(2) ?: labelElem.find(xml)?.groupValues?.get(2)
-        return Values(r.coerceIn(0, 5), labelId(l))
+        val subject = subjectElem.find(xml)?.value
+        val keywords = subject?.let { sub ->
+            subjectItems.findAll(sub).map { unescape(it.groupValues[1]).trim() }.filter { it.isNotEmpty() }.toList()
+        }
+        return Values(r.coerceIn(0, 5), labelId(l), keywords)
     }
 
-    /** Returns the packet with rating/label replaced and trailing padding stripped. */
-    fun update(xml: String?, rating: Int, label: Int): String {
+    /**
+     * Returns the packet with rating/label (and keywords, unless [keywords] is null = leave as is)
+     * replaced, and trailing padding stripped.
+     */
+    fun update(xml: String?, rating: Int, label: Int, keywords: List<String>? = null): String {
         var s = xml?.takeIf { it.contains("</rdf:RDF>") } ?: FRESH_PACKET
         s = ratingAttr.replace(s, "")
         s = ratingElem.replace(s, "")
         s = labelAttr.replace(s, "")
         s = labelElem.replace(s, "")
+        if (keywords != null) s = subjectElem.replace(s, "")
         s = emptyOwnDescription.replace(s, "")
         val attrs = buildString {
             if (rating in 1..5) append(" xmp:Rating=\"").append(rating).append('"')
             labelName(label)?.let { append(" xmp:Label=\"").append(it).append('"') }
         }
-        if (attrs.isNotEmpty()) {
+        val kw = keywords.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (attrs.isNotEmpty() || kw.isNotEmpty()) {
             val idx = s.lastIndexOf("</rdf:RDF>")
-            s = s.substring(0, idx) +
-                "<rdf:Description rdf:about=\"\" xmlns:xmp=\"$NS_XMP\"$attrs/>\n" +
-                s.substring(idx)
+            val desc = if (kw.isEmpty()) {
+                "<rdf:Description rdf:about=\"\" xmlns:xmp=\"$NS_XMP\"$attrs/>\n"
+            } else {
+                "<rdf:Description rdf:about=\"\" xmlns:xmp=\"$NS_XMP\" xmlns:dc=\"$NS_DC\"$attrs>" +
+                    "<dc:subject><rdf:Bag>" + kw.joinToString("") { "<rdf:li>${escape(it)}</rdf:li>" } +
+                    "</rdf:Bag></dc:subject></rdf:Description>\n"
+            }
+            s = s.substring(0, idx) + desc + s.substring(idx)
         }
         return stripPadding(s)
     }
+
+    private fun escape(t: String) =
+        t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+    private fun unescape(t: String) =
+        t.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 
     fun stripPadding(s: String): String =
         if (s.contains("<?xpacket")) paddingBeforeEnd.replace(s) { "\n" + it.groupValues[1] } else s.trimEnd()

@@ -95,6 +95,41 @@ object FileOps {
             Result(done, errors, moved)
         }
 
+    /** Copies the files of each photo (JPEG and its DNG together) into [dest]; originals stay. */
+    suspend fun copy(context: Context, photos: List<Photo>, dest: File, progress: (Int) -> Unit): Result =
+        withContext(Dispatchers.IO) {
+            dest.mkdirs()
+            AppLog.i("Copy start: ${photos.size} photos -> ${dest.path}")
+            val done = ArrayList<Long>()
+            val errors = ArrayList<String>()
+            val scan = ArrayList<String>()
+            photos.forEachIndexed { i, p ->
+                runCatching { withContext(Dispatchers.Main) { progress(i) } }
+                try {
+                    val sources = p.allPaths.map(::File).filter { it.exists() }
+                    if (sources.isEmpty()) throw IOException("file not found")
+                    val base = uniqueBase(dest, sources)
+                    for (src in sources) {
+                        val target = File(dest, base + "." + src.extension)
+                        src.copyTo(target, overwrite = false)
+                        if (target.length() != src.length()) {
+                            target.delete()
+                            throw IOException("copy verification failed")
+                        }
+                        target.setLastModified(src.lastModified())
+                        scan += target.path
+                    }
+                    done += p.id
+                } catch (t: Throwable) {
+                    errors += "${p.name}: ${t.message}"
+                    AppLog.e("Copy failed for ${p.path}", t)
+                }
+            }
+            if (scan.isNotEmpty()) MediaScannerConnection.scanFile(context, scan.toTypedArray(), null, null)
+            AppLog.i("Copy end: copied ${done.size} of ${photos.size}, failed ${errors.size}")
+            Result(done, errors)
+        }
+
     private fun uniqueBase(dest: File, sources: List<File>): String {
         val base = sources.first().nameWithoutExtension
         var candidate = base

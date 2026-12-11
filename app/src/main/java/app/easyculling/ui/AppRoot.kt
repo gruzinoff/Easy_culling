@@ -49,7 +49,7 @@ sealed interface Screen {
     data class Gallery(val sid: String) : Screen
     data class Viewer(val sid: String, val ids: List<Long>, val startId: Long, val fromBin: Boolean) : Screen
     data class Compare(val sid: String, val a: Long, val b: Long) : Screen
-    data class MoveTarget(val sid: String, val ids: List<Long>) : Screen
+    data class MoveTarget(val sid: String, val ids: List<Long>, val copy: Boolean = false) : Screen
 }
 
 /** Gallery state that must survive opening the viewer and coming back. */
@@ -199,6 +199,7 @@ fun AppRoot() {
             onOpenViewer = { ids, start, bin -> nav.push(Screen.Viewer(s.sid, ids, start, bin)) },
             onCompare = { a, b -> nav.push(Screen.Compare(s.sid, a, b)) },
             onMove = { ids -> nav.push(Screen.MoveTarget(s.sid, ids)) },
+            onCopy = { ids -> nav.push(Screen.MoveTarget(s.sid, ids, copy = true)) },
         )
         is Screen.Viewer -> ViewerScreen(
             sid = s.sid,
@@ -214,6 +215,7 @@ fun AppRoot() {
         is Screen.MoveTarget -> FolderPickerScreen(
             sid = s.sid,
             ids = s.ids,
+            copy = s.copy,
             onBack = { nav.pop() },
             onMoved = { msg ->
                 nav.gallery(s.sid).apply { exitSelection(); message = msg }

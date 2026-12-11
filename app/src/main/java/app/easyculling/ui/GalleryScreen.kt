@@ -2,6 +2,10 @@ package app.easyculling.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -131,6 +135,7 @@ fun GalleryScreen(
     onOpenViewer: (ids: List<Long>, startId: Long, fromBin: Boolean) -> Unit,
     onCompare: (Long, Long) -> Unit,
     onMove: (List<Long>) -> Unit,
+    onCopy: (List<Long>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val repo = context.app.repo
@@ -175,6 +180,8 @@ fun GalleryScreen(
     }
     var confirmDelete by remember { mutableStateOf<List<Photo>?>(null) }
     var confirmExclude by remember { mutableStateOf<List<Long>?>(null) }
+    var showBatchLabels by remember { mutableStateOf(false) }
+    var selectMore by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     val landscape = LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp
@@ -349,16 +356,10 @@ fun GalleryScreen(
                                 ui.selected = if (allSelected) emptySet() else list.mapTo(HashSet()) { it.id }
                             })
                             BarAction(Icons.Outlined.StarOutline, "Rate", onClick = { showBulkRate = true }, enabled = any)
+                            BarAction(Icons.AutoMirrored.Outlined.Label, "Labels", onClick = { showBatchLabels = true }, enabled = any)
                             BarAction(Icons.Outlined.Share, "Share", onClick = { FileOps.share(context, selectedPhotos) }, enabled = any)
                             BarAction(Icons.AutoMirrored.Outlined.DriveFileMove, "Move", onClick = { onMove(selectedPhotos.map { it.id }) }, enabled = any)
-                            BarAction(
-                                Icons.Outlined.Compare, "Compare",
-                                onClick = { onCompare(selectedPhotos[0].id, selectedPhotos[1].id) },
-                                enabled = selectedPhotos.size == 2,
-                            )
-                            BarAction(Icons.Outlined.RemoveCircleOutline, "Exclude", onClick = {
-                                confirmExclude = selectedPhotos.map { it.id }
-                            }, enabled = any)
+                            BarAction(Icons.Outlined.ContentCopy, "Copy", onClick = { onCopy(selectedPhotos.map { it.id }) }, enabled = any)
                             BarAction(Icons.Outlined.Delete, "Bin", onClick = {
                                 val binnable = selectedPhotos.filter { !it.isCulled }.map { it.id }
                                 val kept = selectedPhotos.size - binnable.size
@@ -369,6 +370,20 @@ fun GalleryScreen(
                                     before,
                                 )
                             }, enabled = selectedPhotos.any { !it.isCulled })
+                            Box {
+                                BarAction(Icons.Filled.MoreVert, "More", onClick = { selectMore = true }, enabled = any)
+                                DropdownMenu(expanded = selectMore, onDismissRequest = { selectMore = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Compare (select 2)") },
+                                        enabled = selectedPhotos.size == 2,
+                                        onClick = { selectMore = false; onCompare(selectedPhotos[0].id, selectedPhotos[1].id) },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Exclude from session") },
+                                        onClick = { selectMore = false; confirmExclude = selectedPhotos.map { it.id } },
+                                    )
+                                }
+                            }
                         }
                         else -> {
                             BarAction(Icons.Outlined.SelectAll, if (allSelected) "None" else "All", onClick = {
@@ -553,7 +568,7 @@ fun GalleryScreen(
     }
 
     if (showFilter) {
-        FilterSheet(ui.filter, onChange = { ui.filter = it }, onDismiss = { showFilter = false }, count = shown.size)
+        FilterSheet(ui.filter, sessionLabels = session.labels, onChange = { ui.filter = it }, onDismiss = { showFilter = false }, count = shown.size)
     }
     if (showBulkRate) {
         BulkRateDialog(
@@ -564,11 +579,24 @@ fun GalleryScreen(
                 val before = repo.setRating(sid, ui.selected, r)
                 undoable(if (r == 0) "Cleared rating of ${before.size}" else "Rated ${before.size} photos $r★", before)
             },
-            onLabel = { l ->
-                showBulkRate = false
-                val before = repo.setLabel(sid, ui.selected, l)
-                undoable("Label set on ${before.size} photos", before)
+        )
+    }
+    if (showBatchLabels) {
+        val prefs = context.app.prefs
+        LabelsSheet(
+            photos = selectedPhotos,
+            sessionLabels = session.labels,
+            suggestions = prefs.recentLabels(),
+            onToggle = { tag, add ->
+                val before = repo.setTag(sid, selectedPhotos.map { it.id }, tag, add)
+                if (add) prefs.touchLabels(listOf(tag))
+                undoable(if (add) "Label \"$tag\" added to ${before.size} photos" else "Label \"$tag\" removed from ${before.size} photos", before)
             },
+            onColor = { l ->
+                val before = repo.setLabel(sid, selectedPhotos.map { it.id }, l)
+                undoable("Colour label set on ${before.size} photos", before)
+            },
+            onDismiss = { showBatchLabels = false },
         )
     }
     if (showSettings) SettingsDialog { showSettings = false }
@@ -668,6 +696,7 @@ private fun PhotoGrid(list: List<Photo>, grid: LazyGridState, cols: Int, factor:
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (p.isCulled) CulledBadge(18.dp)
+                    if (p.isCopied) CopiedBadge(18.dp)
                     LabelDot(p.label, 10.dp)
                 }
                 if (p.hasRaw) RawBadge(Modifier.align(Alignment.TopEnd).padding(4.dp))
@@ -738,7 +767,7 @@ private fun FastScroller(grid: LazyGridState, list: List<Photo>, cols: Int, modi
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun FilterSheet(filter: RatingFilter, count: Int, onChange: (RatingFilter) -> Unit, onDismiss: () -> Unit) {
+private fun FilterSheet(filter: RatingFilter, sessionLabels: List<String>, count: Int, onChange: (RatingFilter) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text("Filter by rating", style = MaterialTheme.typography.titleMedium)
@@ -796,6 +825,21 @@ private fun FilterSheet(filter: RatingFilter, count: Int, onChange: (RatingFilte
                     )
                 }
             }
+            if (sessionLabels.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text("Labels", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    sessionLabels.forEach { t ->
+                        val on = t in filter.tags
+                        FilterChip(
+                            selected = on,
+                            onClick = { onChange(filter.copy(tags = if (on) filter.tags - t else filter.tags + t)) },
+                            label = { Text(t) },
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(12.dp))
             Text("Colour label", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(8.dp))
@@ -823,7 +867,7 @@ private fun FilterSheet(filter: RatingFilter, count: Int, onChange: (RatingFilte
 }
 
 @Composable
-private fun BulkRateDialog(count: Int, onDismiss: () -> Unit, onRate: (Int) -> Unit, onLabel: (Int) -> Unit) {
+private fun BulkRateDialog(count: Int, onDismiss: () -> Unit, onRate: (Int) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rate $count photos") },
@@ -831,15 +875,6 @@ private fun BulkRateDialog(count: Int, onDismiss: () -> Unit, onRate: (Int) -> U
             Column {
                 StarBar(rating = 0, onRate = onRate, starSize = 30.dp, touchSize = 46.dp)
                 TextButton(onClick = { onRate(0) }) { Text("Clear rating") }
-                Spacer(Modifier.height(8.dp))
-                Text("Colour label")
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    for (id in 1..5) {
-                        Box(Modifier.size(32.dp).background(LabelColors[id - 1], CircleShape).clickable { onLabel(id) })
-                    }
-                    TextButton(onClick = { onLabel(0) }) { Text("None") }
-                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

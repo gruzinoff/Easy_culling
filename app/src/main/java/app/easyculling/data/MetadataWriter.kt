@@ -63,8 +63,8 @@ class MetadataWriter(private val context: Context, scope: CoroutineScope) {
             if (!f.exists()) continue
             try {
                 when {
-                    isJpeg(path) -> JpegXmp.write(f, p.rating, p.label)
-                    isDng(path) -> DngXmp.write(f, p.rating, p.label)
+                    isJpeg(path) -> JpegXmp.write(f, p.rating, p.label, p.tags)
+                    isDng(path) -> DngXmp.write(f, p.rating, p.label, p.tags)
                 }
                 touched += path
             } catch (t: Throwable) {
@@ -81,12 +81,12 @@ class MetadataWriter(private val context: Context, scope: CoroutineScope) {
             for (path in listOfNotNull(item.path, item.rawPath)) {
                 val v = runCatching {
                     when {
-                        isJpeg(path) -> Xmp.read(JpegXmp.read(File(path)))
-                        isDng(path) -> Xmp.read(DngXmp.read(File(path)))
+                        isJpeg(path) -> JpegXmp.readAll(File(path))
+                        isDng(path) -> DngXmp.readAll(File(path))
                         else -> null
                     }
                 }.getOrNull()
-                if (v != null && (v.rating != 0 || v.label != 0)) return v
+                if (v != null && (v.rating != 0 || v.label != 0 || !v.keywords.isNullOrEmpty())) return v
             }
             return Xmp.Values(0, 0)
         }

@@ -96,7 +96,28 @@ object DngXmp {
         find(raf, t, list) { t.ifd0 + 2 + it * 12L }?.text
     }
 
-    fun write(file: File, rating: Int, label: Int) {
+    /** EXIF XPKeywords from IFD0, or null when absent. */
+    private fun readXp(raf: RandomAccessFile, t: Tiff, list: List<Entry>): List<String>? {
+        val i = list.indexOfFirst { it.tag == TiffKeywords.TAG }
+        if (i < 0) return null
+        val e = list[i]
+        if (e.count > 64 * 1024) return null
+        val count = e.count.toInt()
+        val offset = if (count <= 4) t.ifd0 + 2 + i * 12L + 8 else u32(e.raw, 8, t.le)
+        val buf = ByteArray(count)
+        raf.seek(offset); raf.readFully(buf)
+        return TiffKeywords.decode(buf)
+    }
+
+    /** All metadata the app uses; keywords from XMP, else EXIF XPKeywords. */
+    fun readAll(file: File): Xmp.Values = RandomAccessFile(file, "r").use { raf ->
+        val t = header(raf)
+        val (list, _) = entries(raf, t)
+        val v = Xmp.read(find(raf, t, list) { t.ifd0 + 2 + it * 12L }?.text)
+        if (v.keywords != null) v else v.copy(keywords = readXp(raf, t, list))
+    }
+
+    fun write(file: File, rating: Int, label: Int, keywords: List<String>? = null) {
         val mtime = file.lastModified()
         val t: Tiff
         val list: List<Entry>
@@ -107,8 +128,9 @@ object DngXmp {
             val (l, n) = entries(raf, t)
             list = l; next = n
             val found = find(raf, t, list) { t.ifd0 + 2 + it * 12L }
-            newXml = Xmp.update(found?.text, rating, label)
-            if (found != null && found.count > 4) {
+            newXml = Xmp.update(found?.text, rating, label, keywords)
+            val xpUnchanged = keywords == null || (readXp(raf, t, list) ?: emptyList()) == keywords
+            if (found != null && found.count > 4 && xpUnchanged) {
                 val bytes = Xmp.encodePadded(newXml, found.count)
                 if (bytes != null) {
                     raf.seek(found.offset)
@@ -121,6 +143,7 @@ object DngXmp {
         }
 
         val xmpBytes = Xmp.encodeWithSlack(newXml)
+        val xpBytes = keywords?.takeIf { it.isNotEmpty() }?.let { TiffKeywords.encode(it) }
         val tmp = File(file.parentFile, ".${file.name}.ectmp")
         try {
             RandomAccessFile(file, "r").use { src ->
@@ -135,6 +158,19 @@ object DngXmp {
                 raf.seek(xmpOffset); raf.write(xmpBytes)
                 end = raf.length()
                 if (end % 2 != 0L) { raf.seek(end); raf.write(0); end++ }
+                var xpEntry: ByteArray? = null
+                if (xpBytes != null) {
+                    val xpOffset = end
+                    raf.seek(xpOffset); raf.write(xpBytes)
+                    end = raf.length()
+                    if (end % 2 != 0L) { raf.seek(end); raf.write(0); end++ }
+                    xpEntry = ByteArray(12).also {
+                        p16(TiffKeywords.TAG, t.le).copyInto(it, 0)
+                        p16(TYPE_BYTE, t.le).copyInto(it, 2)
+                        p32(xpBytes.size.toLong(), t.le).copyInto(it, 4)
+                        p32(xpOffset, t.le).copyInto(it, 8)
+                    }
+                }
                 val ifdOffset = end
                 if (ifdOffset > 0xFFFFFFFFL) throw IOException("File too large")
 
@@ -144,8 +180,12 @@ object DngXmp {
                     p32(xmpBytes.size.toLong(), t.le).copyInto(it, 4)
                     p32(xmpOffset, t.le).copyInto(it, 8)
                 }
-                val merged = (list.filter { it.tag != TAG_XMP }.map { it.tag to it.raw } + (TAG_XMP to newEntry))
-                    .sortedBy { it.first }
+                // Keywords: replace the XP entry when keywords are given; otherwise keep the old one.
+                val dropXp = keywords != null
+                val merged = (
+                    list.filter { it.tag != TAG_XMP && !(dropXp && it.tag == TiffKeywords.TAG) }.map { it.tag to it.raw } +
+                        (TAG_XMP to newEntry) + listOfNotNull(xpEntry?.let { TiffKeywords.TAG to it })
+                    ).sortedBy { it.first }
                 val ifd = java.io.ByteArrayOutputStream()
                 ifd.write(p16(merged.size, t.le))
                 merged.forEach { ifd.write(it.second) }
@@ -155,9 +195,10 @@ object DngXmp {
                 raf.fd.sync()
             }
             // Verify the result parses and carries the new values before replacing the original.
-            val check = read(tmp)
-            val v = Xmp.read(check)
-            if (v.rating != rating.coerceIn(0, 5) || v.label != label) throw IOException("Verification failed")
+            val v = readAll(tmp)
+            if (v.rating != rating.coerceIn(0, 5) || v.label != label ||
+                (keywords != null && (v.keywords ?: emptyList()) != keywords.map { it.trim() }.filter { it.isNotEmpty() }.distinct())
+            ) throw IOException("Verification failed")
             if (!tmp.renameTo(file)) throw IOException("Could not replace ${file.name}")
             file.setLastModified(mtime)
         } finally {

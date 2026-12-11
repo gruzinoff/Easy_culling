@@ -87,11 +87,16 @@ class Repository(private val context: Context, private val scope: CoroutineScope
                 Photo(
                     id = next++, path = m.path, rawPath = m.rawPath, name = m.name,
                     dateTaken = m.dateTaken, mediaId = m.mediaId, rating = v.rating, label = v.label,
-                    culledTo = culled,
+                    culledTo = culled, tags = v.keywords.orEmpty(),
                 )
             }
+            // Keywords found in the files become labels of this session.
+            val found = added.flatMap { it.tagList }.distinct().filter { it !in s.labels }
             // Adding photos to a finished session makes it active again.
-            s.copy(photos = s.photos + added, nextId = next, finishedAt = if (added.isEmpty()) s.finishedAt else 0)
+            s.copy(
+                photos = s.photos + added, nextId = next, labels = s.labels + found,
+                finishedAt = if (added.isEmpty()) s.finishedAt else 0,
+            )
         }
         return fresh.size
     }
@@ -103,6 +108,43 @@ class Repository(private val context: Context, private val scope: CoroutineScope
 
     fun setLabel(id: String, ids: Collection<Long>, label: Int) =
         editPhotos(id, ids, writeMeta = true) { it.copy(label = label) }
+
+    /** Adds a custom label to the session's list (no photos change). */
+    fun addSessionLabel(id: String, name: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        mutate(id) { s -> if (n in s.labels) s else s.copy(labels = s.labels + n) }
+    }
+
+    /** Adds ([on] = true) or removes a custom label on photos; returns their previous state. */
+    fun setTag(id: String, ids: Collection<Long>, tag: String, on: Boolean): List<Photo> {
+        val t = tag.trim()
+        if (t.isEmpty()) return emptyList()
+        if (on) addSessionLabel(id, t)
+        return editPhotos(id, ids, writeMeta = true) { p ->
+            val cur = p.tagList
+            p.copy(tags = if (on) (if (t in cur) cur else cur + t) else cur - t)
+        }
+    }
+
+    /** Records that photos were copied to [folder] (for the "copied" badge). */
+    fun markCopied(id: String, ids: Collection<Long>, folder: String) {
+        val set = ids.toHashSet()
+        mutate(id) { s ->
+            s.copy(photos = s.photos.map { p ->
+                if (p.id in set && folder !in p.copiedTo) p.copy(copiedTo = p.copiedTo + folder) else p
+            })
+        }
+    }
+
+    /** Adds an edited copy right next to its original (same capture time, name sorts after it). */
+    fun addEditedCopy(id: String, original: Photo, path: String, name: String) = mutate(id) { s ->
+        val p = Photo(
+            id = s.nextId, path = path, name = name, dateTaken = original.dateTaken, mediaId = 0,
+            rating = original.rating, label = original.label, tags = original.tags,
+        )
+        s.copy(photos = s.photos + p, nextId = s.nextId + 1)
+    }
 
     fun moveToBin(id: String, ids: Collection<Long>): List<Photo> {
         val now = System.currentTimeMillis()
@@ -126,8 +168,10 @@ class Repository(private val context: Context, private val scope: CoroutineScope
             val changed = ArrayList<Photo>()
             val photos = s.photos.map { p ->
                 val old = byId[p.id] ?: return@map p
-                val restored = p.copy(rating = old.rating, label = old.label, inBin = old.inBin, binnedAt = old.binnedAt)
-                if (old.rating != p.rating || old.label != p.label) changed += restored
+                val restored = p.copy(
+                    rating = old.rating, label = old.label, inBin = old.inBin, binnedAt = old.binnedAt, tags = old.tags,
+                )
+                if (old.rating != p.rating || old.label != p.label || old.tags != p.tags) changed += restored
                 restored
             }
             metaChanged = changed
@@ -205,7 +249,7 @@ class Repository(private val context: Context, private val scope: CoroutineScope
         }
         if (writeMeta) {
             val prev = before.associateBy { it.id }
-            after.filter { n -> prev[n.id]?.let { it.rating != n.rating || it.label != n.label } == true }
+            after.filter { n -> prev[n.id]?.let { it.rating != n.rating || it.label != n.label || it.tags != n.tags } == true }
                 .forEach(metadata::enqueue)
         }
         return before
@@ -244,6 +288,7 @@ class Repository(private val context: Context, private val scope: CoroutineScope
         put("nextId", s.nextId); put("sortByTime", s.sortByTime)
         put("removed", s.removedCount); put("finishedAt", s.finishedAt)
         put("activeMillis", s.activeMillis); put("tracksTime", s.tracksTime)
+        put("labels", JSONArray(s.labels))
         put("photos", JSONArray().apply {
             s.photos.forEach { p ->
                 put(JSONObject().apply {
@@ -252,6 +297,8 @@ class Repository(private val context: Context, private val scope: CoroutineScope
                     put("rating", p.rating); put("label", p.label)
                     put("bin", p.inBin); put("binnedAt", p.binnedAt)
                     p.culledTo?.let { put("culledTo", it) }
+                    p.tags?.let { put("tags", JSONArray(it)) }
+                    if (p.copiedTo.isNotEmpty()) put("copiedTo", JSONArray(p.copiedTo))
                 })
             }
         })
@@ -268,6 +315,8 @@ class Repository(private val context: Context, private val scope: CoroutineScope
                 rating = p.optInt("rating"), label = p.optInt("label"),
                 inBin = p.optBoolean("bin"), binnedAt = p.optLong("binnedAt"),
                 culledTo = if (p.has("culledTo")) p.getString("culledTo") else null,
+                tags = p.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getString(it) } },
+                copiedTo = p.optJSONArray("copiedTo")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
             )
         }
         return Session(
@@ -276,6 +325,7 @@ class Repository(private val context: Context, private val scope: CoroutineScope
             sortByTime = o.optBoolean("sortByTime"),
             removedCount = o.optInt("removed"), finishedAt = o.optLong("finishedAt"),
             activeMillis = o.optLong("activeMillis"), tracksTime = o.optBoolean("tracksTime"),
+            labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
         )
     }
 }

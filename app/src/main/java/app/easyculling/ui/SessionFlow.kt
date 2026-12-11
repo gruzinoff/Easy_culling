@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -92,6 +93,33 @@ fun CulledChip(folder: String, modifier: Modifier = Modifier) {
         Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(13.dp))
         Spacer(Modifier.width(4.dp))
         Text("Culled → ${FileOps.displayPath(folder)}", color = Color.White, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+val CopiedBlue = Color(0xFF5AA9FF)
+
+/** Thumbnail badge for photos copied to another folder: blue circle with a copy icon. */
+@Composable
+fun CopiedBadge(size: Dp = 18.dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size).background(CopiedBlue, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Icons.Outlined.ContentCopy, "Copied", tint = Color.White, modifier = Modifier.size(size * 0.62f))
+    }
+}
+
+/** Blue "Copied → folder" chip for the single photo view. Tapping opens the folder. */
+@Composable
+fun CopiedChip(folder: String, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Row(
+        modifier
+            .background(CopiedBlue.copy(alpha = 0.9f), RoundedCornerShape(12.dp))
+            .clickable { openFolderOrExplain(context, folder) }
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.ContentCopy, null, tint = Color.White, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Copied → ${FileOps.displayPath(folder)}", color = Color.White, fontSize = 12.sp, maxLines = 1)
     }
 }
 
