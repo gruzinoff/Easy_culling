@@ -16,7 +16,12 @@ android {
         targetSdk = 36
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        // The S26 (and every current Android phone) is 64-bit ARM; keeps the app small.
+        ndk { abiFilters += "arm64-v8a" }
     }
+
+    // The magic-wand model must stay uncompressed inside the APK.
+    androidResources { noCompress += "tflite" }
 
     signingConfigs {
         create("personal") {
@@ -69,6 +74,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("me.saket.telephoto:zoomable-image-coil3:0.18.0")
+    implementation("com.google.mediapipe:tasks-vision:0.10.14")
 
     testImplementation("junit:junit:4.13.2")
 }

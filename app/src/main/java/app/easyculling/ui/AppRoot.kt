@@ -212,7 +212,11 @@ fun AppRoot() {
                 nav.gallery(s.sid).returnTo = last
                 nav.pop()
             },
-            onEdit = { id -> nav.push(Screen.Editor(s.sid, id)) },
+            onEdit = { id ->
+                // Come back to the photo being edited, not the one the viewer was opened on.
+                nav.replace(s.copy(startId = id))
+                nav.push(Screen.Editor(s.sid, id))
+            },
         )
         is Screen.Editor -> EditorScreen(sid = s.sid, photoId = s.photoId, onDone = { nav.pop() })
         is Screen.Compare -> CompareScreen(sid = s.sid, a = s.a, b = s.b, onBack = { nav.pop() })

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -81,6 +82,7 @@ import app.easyculling.edit.EditRenderer
 import app.easyculling.edit.EditState
 import app.easyculling.edit.EditStore
 import app.easyculling.edit.Layer
+import app.easyculling.edit.MagicWand
 import app.easyculling.edit.Param
 import app.easyculling.edit.Ratio
 import app.easyculling.edit.Stroke
@@ -109,8 +111,6 @@ fun EditorScreen(
     sid: String,
     photoId: Long,
     onDone: () -> Unit,
-    /** Magic wand: computes a mask for a layer's tap points (null until available). */
-    wandFor: ((Photo, Layer, Bitmap) -> WandMask?)? = null,
 ) {
     val context = LocalContext.current
     val repo = context.app.repo
@@ -140,7 +140,8 @@ fun EditorScreen(
     var processed by remember { mutableStateOf<Bitmap?>(null) }
     var overlay by remember { mutableStateOf<Bitmap?>(null) }
     var renderTick by remember { mutableIntStateOf(0) }
-    val wandCache = remember { HashMap<String, WandMask>() }
+    val wandCache = remember { java.util.concurrent.ConcurrentHashMap<String, WandMask>() }
+    var wandBusy by remember { mutableStateOf(false) }
 
     LaunchedEffect(photo.path) {
         withContext(Dispatchers.IO) {
@@ -160,8 +161,10 @@ fun EditorScreen(
         val key = "${l.id}:" + l.wandPoints.joinToString(";") { "${it.first},${it.second}" }
         wandCache[key]?.let { return it }
         val p = preview ?: return null
-        val m = wandFor?.invoke(photo, l, p) ?: return null
-        wandCache[key] = m
+        wandBusy = true
+        val m = MagicWand.mask(context, p, photo.path, l.wandPoints, sw, sh)
+        wandBusy = false
+        if (m != null) wandCache[key] = m
         return m
     }
 
@@ -336,6 +339,7 @@ fun EditorScreen(
                                     val down = awaitFirstDown()
                                     val painting = tool == EditTool.BRUSH
                                     var transforming = false
+                                    var moved = 0f
                                     if (painting) {
                                         ensureLayer()
                                         live.clear()
@@ -364,12 +368,23 @@ fun EditorScreen(
                                                 live.add(s.x); live.add(s.y); liveVersion++
                                                 cursor = ch.position
                                             } else {
-                                                offset += ch.position - ch.previousPosition
+                                                val d = ch.position - ch.previousPosition
+                                                moved += d.getDistance()
+                                                offset += d
                                             }
                                         }
                                         ev.changes.forEach { it.consume() }
                                     } while (ev.changes.any { it.pressed })
                                     cursor = null
+                                    if (tool == EditTool.SELECT && !transforming && moved < viewConfiguration.touchSlop) {
+                                        // Tap: select the object under the finger into the current area.
+                                        ensureLayer()
+                                        val s = screenToSource(down.position)
+                                        if (s.x in 0f..sw.toFloat() && s.y in 0f..sh.toFloat()) {
+                                            updateLayer { it.copy(wandPoints = it.wandPoints + (s.x to s.y)) }
+                                            showMask = true
+                                        }
+                                    }
                                     if (painting && live.isNotEmpty() && !transforming) {
                                         val pts = live.toFloatArray()
                                         val radius = (brushPx / 2f) / scale
@@ -406,6 +421,18 @@ fun EditorScreen(
                     }
                     if (cropMode) drawCropOverlay(state.crop, frameW, frameH, scale, offset)
                     cursor?.let { drawCircle(Color.White, brushPx / 2f, it, style = DrawStroke(2f)) }
+                }
+            }
+            if (wandBusy) {
+                Row(
+                    Modifier.align(Alignment.TopCenter).padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Selecting…", color = Color.White, fontSize = 13.sp)
                 }
             }
             if (saving) {
@@ -458,7 +485,7 @@ fun EditorScreen(
                 )
             }
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                EditTool.entries.filter { it != EditTool.SELECT || wandFor != null }.forEach { t ->
+                EditTool.entries.forEach { t ->
                     TextButton(onClick = { tool = t }) {
                         Text(t.label, color = if (t == tool) Accent else Color.White)
                     }
