@@ -9,6 +9,10 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.ui.unit.sp
 import app.easyculling.collage.Collage
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -197,7 +201,22 @@ private fun SessionRow(s: Session, onClick: () -> Unit, onRename: () -> Unit, on
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))) {
-            if (cover != null) PhotoThumb(cover, Modifier.fillMaxSize())
+            val context = LocalContext.current
+            val thumb = remember(s.id, s.thumbVersion) { context.app.repo.thumbFile(s.id).takeIf { it.exists() } }
+            if (thumb != null) {
+                // Stored in the app's data: still there after the photos were moved.
+                AsyncImage(
+                    model = remember(thumb, s.thumbVersion) {
+                        ImageRequest.Builder(context).data(thumb)
+                            .memoryCacheKey("session-thumb:${s.id}:${s.thumbVersion}")
+                            .diskCachePolicy(CachePolicy.DISABLED)
+                            .build()
+                    },
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (cover != null) PhotoThumb(cover, Modifier.fillMaxSize())
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

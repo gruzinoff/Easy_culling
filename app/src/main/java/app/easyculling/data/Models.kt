@@ -50,6 +50,8 @@ data class Session(
     val tracksTime: Boolean = false,
     /** Custom labels defined in this session, in creation order. */
     val labels: List<String> = emptyList(),
+    /** Changes whenever the session thumbnail (stored in the app's data) is replaced. */
+    val thumbVersion: Long = 0,
 ) {
     val active: List<Photo> get() = photos.filter { !it.inBin }
     val bin: List<Photo> get() = photos.filter { it.inBin }

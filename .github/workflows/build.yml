@@ -22,13 +22,6 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Magic-wand model (MediaPipe interactive segmenter)
-        run: |
-          mkdir -p app/src/main/assets
-          curl -fsSL --retry 3 -o app/src/main/assets/magic_touch.tflite \
-            https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/latest/magic_touch.tflite
-          ls -la app/src/main/assets
-
       - name: Unit tests and release APK
         run: ./gradlew --no-daemon testReleaseUnitTest assembleRelease
 

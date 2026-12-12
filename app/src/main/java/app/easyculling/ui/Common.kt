@@ -15,6 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -132,8 +135,28 @@ fun LabelDot(id: Int, size: Dp, modifier: Modifier = Modifier) {
     Box(modifier.size(size).background(c, CircleShape).border(1.dp, Color.Black.copy(alpha = 0.4f), CircleShape))
 }
 
+/** Picture with a crossed circle: the photo's file can't be found any more. */
+@Composable
+fun MissingPhotoIcon(size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size)) {
+        Icon(Icons.Outlined.Image, "File not found", tint = Color.Gray, modifier = Modifier.fillMaxSize().padding(size * 0.08f))
+        Icon(
+            Icons.Outlined.Cancel, null, tint = Color.Gray,
+            modifier = Modifier.align(Alignment.TopEnd).size(size * 0.42f).background(Color(0xFF1A1A1D), CircleShape),
+        )
+    }
+}
+
 @Composable
 fun PhotoThumb(photo: Photo, modifier: Modifier = Modifier) {
+    // Moved/renamed/deleted outside the app: show a placeholder instead of an empty square.
+    val exists = remember(photo.path) { java.io.File(photo.path).exists() }
+    if (!exists) {
+        Box(modifier.background(Color(0xFF1A1A1D)), contentAlignment = Alignment.Center) {
+            MissingPhotoIcon(40.dp)
+        }
+        return
+    }
     AsyncImage(
         model = Thumb(photo.mediaId, photo.path),
         contentDescription = photo.name,

@@ -261,6 +261,16 @@ fun ViewerScreen(
                                 },
                             )
                         }
+                        DropdownMenuItem(text = { Text("Set as session thumbnail") }, onClick = {
+                            topMenu = false
+                            current?.let { p ->
+                                scope.launch {
+                                    val ok = repo.setThumbnail(sid, p)
+                                    snackbar.currentSnackbarData?.dismiss()
+                                    snackbar.showSnackbar(if (ok) "Session thumbnail set" else "Couldn't read this photo")
+                                }
+                            }
+                        })
                         DropdownMenuItem(text = { Text("Settings") }, onClick = { topMenu = false; showSettings = true })
                     }
                 }
@@ -346,6 +356,23 @@ fun ViewerScreen(
 @Composable
 private fun ZoomablePhoto(p: Photo, onTap: () -> Unit) {
     val context = LocalContext.current
+    val exists = remember(p.path) { File(p.path).exists() }
+    if (!exists) {
+        Column(
+            Modifier.fillMaxSize().clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { onTap() },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            MissingPhotoIcon(120.dp)
+            Text("File not found", color = Color.White, fontSize = 18.sp, modifier = Modifier.padding(top = 16.dp))
+            Text(
+                p.path.removePrefix("/storage/emulated/0/"), color = Color.Gray, fontSize = 13.sp,
+                modifier = Modifier.padding(horizontal = 32.dp, vertical = 6.dp),
+            )
+            Text("It was moved, renamed or deleted outside Easy Culling.", color = Color.Gray, fontSize = 13.sp)
+        }
+        return
+    }
     val zoomMultiple = context.app.prefs.doubleTapZoom
     val state = rememberZoomableImageState(rememberZoomableState(zoomSpec = ZoomSpec(maxZoomFactor = 8f)))
     val doubleTap = remember(zoomMultiple) { FitMultipleDoubleTap(zoomMultiple.toFloat()) }

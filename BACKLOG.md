@@ -632,7 +632,7 @@ storage stay as they are.
 
 ---
 
-## 27. Remove the magic wand
+## 27. Remove the magic wand (DONE: build 20)
 
 **Reason.** Tap-to-select doesn't work reliably, and making it work well would take a lot of effort.
 
@@ -644,7 +644,7 @@ storage stay as they are.
 
 ---
 
-## 28. Session thumbnail, stored in the app
+## 28. Session thumbnail, stored in the app (DONE: build 20)
 
 **Behaviour**
 - Each culling session has a **thumbnail** shown in the sessions list.
@@ -658,7 +658,7 @@ storage stay as they are.
 
 ---
 
-## 29. Placeholder for photos whose file is gone
+## 29. Placeholder for photos whose file is gone (DONE: build 20)
 
 **Behaviour**
 - If a photo's file can no longer be found (moved, renamed or deleted outside Easy Culling), its
@@ -669,7 +669,7 @@ storage stay as they are.
 
 ---
 
-## 30. Editor: compact parameter picker, controls floating over the photo
+## 30. Editor: compact parameter picker, controls floating over the photo (DONE: build 20)
 
 **Compact parameter picker (Adjust, and Brush areas)**
 - Instead of six sliders, **one parameter is shown at a time**, Exposure by default:

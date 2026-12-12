@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -82,7 +83,6 @@ import app.easyculling.edit.EditRenderer
 import app.easyculling.edit.EditState
 import app.easyculling.edit.EditStore
 import app.easyculling.edit.Layer
-import app.easyculling.edit.MagicWand
 import app.easyculling.edit.Param
 import app.easyculling.edit.Ratio
 import app.easyculling.edit.Stroke
@@ -98,7 +98,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-enum class EditTool(val label: String) { CROP("Crop"), ADJUST("Adjust"), BRUSH("Brush"), SELECT("Select") }
+enum class EditTool(val label: String) { CROP("Crop"), ADJUST("Adjust"), BRUSH("Brush") }
 
 private const val PREVIEW_MAX = 1600
 
@@ -140,8 +140,8 @@ fun EditorScreen(
     var processed by remember { mutableStateOf<Bitmap?>(null) }
     var overlay by remember { mutableStateOf<Bitmap?>(null) }
     var renderTick by remember { mutableIntStateOf(0) }
-    val wandCache = remember { java.util.concurrent.ConcurrentHashMap<String, WandMask>() }
-    var wandBusy by remember { mutableStateOf(false) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var adjustParam by remember { mutableStateOf(Param.EXPOSURE) }
 
     LaunchedEffect(photo.path) {
         withContext(Dispatchers.IO) {
@@ -156,17 +156,8 @@ fun EditorScreen(
     }
     val ps = preview?.let { it.width.toFloat() / max(1, sw) } ?: 1f
 
-    fun wand(l: Layer): WandMask? {
-        if (l.wandPoints.isEmpty()) return null
-        val key = "${l.id}:" + l.wandPoints.joinToString(";") { "${it.first},${it.second}" }
-        wandCache[key]?.let { return it }
-        val p = preview ?: return null
-        wandBusy = true
-        val m = MagicWand.mask(context, p, photo.path, l.wandPoints, sw, sh)
-        wandBusy = false
-        if (m != null) wandCache[key] = m
-        return m
-    }
+    // The magic wand was removed; masks come from brush strokes only.
+    @Suppress("UNUSED_PARAMETER") fun wand(l: Layer): WandMask? = null
 
     // View transform: screen = output * scale + offset.
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -213,13 +204,13 @@ fun EditorScreen(
 
     fun fit() {
         if (canvasSize.width == 0 || outW <= 0) return
-        val pad = 24f
+        val pad = 8f // the photo uses the whole screen; controls float on top
         val s = min((canvasSize.width - 2 * pad) / outW, (canvasSize.height - 2 * pad) / outH)
         scale = s
         offset = Offset((canvasSize.width - outW * s) / 2f, (canvasSize.height - outH * s) / 2f)
     }
     LaunchedEffect(canvasSize, tool, outW, outH, sw) { fit() }
-    val minScale = { min((canvasSize.width - 48f) / max(1, outW), (canvasSize.height - 48f) / max(1, outH)) * 0.9f }
+    val minScale = { min((canvasSize.width - 16f) / max(1, outW), (canvasSize.height - 16f) / max(1, outH)) * 0.9f }
     val maxScale = brushPx * 1.5f // one source pixel ≈ 1.5 brush widths: single pixels can be painted
 
     fun toOutput(): Matrix = EditRenderer.sourceToOutput(state.crop, max(1, sw), max(1, sh), includeCrop = !cropMode)
@@ -281,41 +272,11 @@ fun EditorScreen(
     }
     val currentState by rememberUpdatedState(state)
 
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
-        // ---- top bar ----
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { close() }, enabled = !saving) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
-            Text("Edit", color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            TextButton(enabled = !saving && preview != null, onClick = {
-                persist()
-                saving = true
-                scope.launch {
-                    val r = runCatching { EditRenderer.export(context, photo, currentState, ::wand) }
-                    saving = false
-                    r.onSuccess { f ->
-                        store.clear(photo.path)
-                        repo.addEditedCopy(sid, photo, f.path, f.name)
-                        Toast.makeText(context, "Saved ${f.name}", Toast.LENGTH_LONG).show()
-                        onDone()
-                    }.onFailure { e ->
-                        Toast.makeText(
-                            context,
-                            if (e is OutOfMemoryError) "Not enough memory to save this photo" else "Save failed: ${e.message}",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    }
-                }
-            }) { Text("Save") }
-        }
-
-        // ---- image ----
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        // ---- image (whole screen) ----
         Box(
             Modifier
-                .weight(1f)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .onSizeChanged { canvasSize = it },
         ) {
             val p = processed
@@ -334,6 +295,7 @@ fun EditorScreen(
                                     frame = { frameW to frameH },
                                     view = { scale to offset },
                                     handleRadius = with(density) { 32.dp.toPx() },
+                                    onTap = { controlsVisible = !controlsVisible },
                                 )
                             } else {
                                 awaitEachGesture {
@@ -377,14 +339,8 @@ fun EditorScreen(
                                         ev.changes.forEach { it.consume() }
                                     } while (ev.changes.any { it.pressed })
                                     cursor = null
-                                    if (tool == EditTool.SELECT && !transforming && moved < viewConfiguration.touchSlop) {
-                                        // Tap: select the object under the finger into the current area.
-                                        ensureLayer()
-                                        val s = screenToSource(down.position)
-                                        if (s.x in 0f..sw.toFloat() && s.y in 0f..sh.toFloat()) {
-                                            updateLayer { it.copy(wandPoints = it.wandPoints + (s.x to s.y)) }
-                                            showMask = true
-                                        }
+                                    if (tool == EditTool.ADJUST && !transforming && moved < viewConfiguration.touchSlop) {
+                                        controlsVisible = !controlsVisible // tap: hide/show the controls
                                     }
                                     if (painting && live.isNotEmpty() && !transforming) {
                                         val pts = live.toFloatArray()
@@ -424,18 +380,6 @@ fun EditorScreen(
                     cursor?.let { drawCircle(Color.White, brushPx / 2f, it, style = DrawStroke(2f)) }
                 }
             }
-            if (wandBusy) {
-                Row(
-                    Modifier.align(Alignment.TopCenter).padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Selecting…", color = Color.White, fontSize = 13.sp)
-                }
-            }
             if (saving) {
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -444,24 +388,53 @@ fun EditorScreen(
                     }
                 }
             }
+                }
+        // ---- top bar, floating over the photo ----
+        Row(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().background(OverlayBg).statusBarsPadding().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { close() }, enabled = !saving) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
+            Text("Edit", color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            TextButton(enabled = !saving && preview != null, onClick = {
+                persist()
+                saving = true
+                scope.launch {
+                    val r = runCatching { EditRenderer.export(context, photo, currentState, ::wand) }
+                    saving = false
+                    r.onSuccess { f ->
+                        store.clear(photo.path)
+                        repo.addEditedCopy(sid, photo, f.path, f.name)
+                        Toast.makeText(context, "Saved ${f.name}", Toast.LENGTH_LONG).show()
+                        onDone()
+                    }.onFailure { e ->
+                        Toast.makeText(
+                            context,
+                            if (e is OutOfMemoryError) "Not enough memory to save this photo" else "Save failed: ${e.message}",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }) { Text("Save") }
         }
 
-        // ---- tool panel ----
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).navigationBarsPadding()) {
+        // ---- tool panel, floating over the photo (hidden by a tap in Adjust/Crop) ----
+        if (controlsVisible || tool == EditTool.BRUSH) Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(OverlayBg).navigationBarsPadding(),
+        ) {
             when (tool) {
                 EditTool.CROP -> CropPanel(
                     crop = state.crop,
                     onCrop = { c -> state = state.copy(crop = c) },
                     frame = { r -> CropGeom.frameSize(sw, sh, r) },
                 )
-                EditTool.ADJUST -> AdjustPanel(state.global) { a -> state = state.copy(global = a) }
-                EditTool.BRUSH, EditTool.SELECT -> LayerPanel(
+                EditTool.ADJUST -> AdjustPanel(state.global, adjustParam, { adjustParam = it }) { a -> state = state.copy(global = a) }
+                EditTool.BRUSH -> LayerPanel(
                     layers = state.layers,
                     selected = selectedLayer,
                     param = brushParam,
                     erase = erase,
                     showMask = showMask,
-                    selectMode = tool == EditTool.SELECT,
                     onSelect = { selectedLayer = it },
                     onAddLayer = {
                         val id = (state.layers.maxOfOrNull { it.id } ?: 0) + 1
@@ -476,13 +449,7 @@ fun EditorScreen(
                     onValue = { v -> ensureLayer(); updateLayer { it.copy(adjust = it.adjust.with(brushParam, v)) } },
                     onErase = { erase = it },
                     onShowMask = { showMask = it },
-                    onUndo = {
-                        updateLayer { l ->
-                            if (tool == EditTool.SELECT) l.copy(wandPoints = l.wandPoints.dropLast(1))
-                            else l.copy(strokes = l.strokes.dropLast(1))
-                        }
-                    },
-                    onInvert = { inv -> updateLayer { it.copy(invert = inv) } },
+                    onUndo = { updateLayer { l -> l.copy(strokes = l.strokes.dropLast(1)) } },
                 )
             }
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -530,6 +497,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.cropGest
     frame: () -> Pair<Int, Int>,
     view: () -> Pair<Float, Offset>,
     handleRadius: Float,
+    onTap: () -> Unit,
 ) {
     awaitEachGesture {
         val down = awaitFirstDown()
@@ -544,8 +512,18 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.cropGest
         }
         val start = toFrame(down.position)
         val inside = start.x in c0.left..c0.right && start.y in c0.top..c0.bottom
-        if (hit < 0 && !inside) return@awaitEachGesture
         val aspect = CropGeom.aspect(c0, fw, fh)
+        var travelled = 0f
+        if (hit < 0 && !inside) {
+            // Outside the frame: only a tap matters (hide/show controls).
+            do {
+                val ev = awaitPointerEvent()
+                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                travelled += (ch.position - ch.previousPosition).getDistance()
+            } while (ev.changes.any { it.pressed })
+            if (travelled < viewConfiguration.touchSlop) onTap()
+            return@awaitEachGesture
+        }
         do {
             val ev = awaitPointerEvent()
             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -569,9 +547,11 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.cropGest
                 val cand = c.copy(left = c.left + dx, right = c.right + dx, top = c.top + dy, bottom = c.bottom + dy)
                 if (CropGeom.fitInside(cand, fw, fh) == cand) cand else c
             }
-            setCrop(next)
+            travelled += (ch.position - ch.previousPosition).getDistance()
+            if (travelled >= viewConfiguration.touchSlop) setCrop(next)
             ch.consume()
         } while (ev.changes.any { it.pressed })
+        if (travelled < viewConfiguration.touchSlop) onTap()
     }
 }
 
@@ -591,7 +571,7 @@ private fun CropPanel(crop: Crop, onCrop: (Crop) -> Unit, frame: (Int) -> Pair<I
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Straighten", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.width(80.dp))
+            Text("Straighten", color = Color.White, fontSize = 13.sp, modifier = Modifier.width(80.dp))
             Slider(
                 value = crop.straighten,
                 onValueChange = { v ->
@@ -609,28 +589,68 @@ private fun CropPanel(crop: Crop, onCrop: (Crop) -> Unit, frame: (Int) -> Pair<I
     }
 }
 
+val OverlayBg = Color.Black.copy(alpha = 0.5f)
+
+/**
+ * One parameter at a time: "[↕] Exposure ───●─── +0.4 EV". Tapping the name unfolds the list of
+ * parameters (with their values; changed ones highlighted); picking one folds it back.
+ */
 @Composable
-private fun AdjustPanel(a: Adjust, onChange: (Adjust) -> Unit) {
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp).height(220.dp).verticalScroll(rememberScrollState())) {
-        Param.entries.forEach { p ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.label, color = Color.Gray, fontSize = 13.sp, modifier = Modifier.width(84.dp))
-                Slider(value = a[p], onValueChange = { onChange(a.with(p, it)) }, valueRange = -1f..1f, modifier = Modifier.weight(1f))
-                Text(
-                    paramText(p, a[p]), color = Color.White, fontSize = 12.sp,
-                    modifier = Modifier.width(64.dp).clickable { onChange(a.with(p, 0f)) },
-                )
+private fun ParamPicker(values: Adjust, param: Param, onParam: (Param) -> Unit, onValue: (Float) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Column {
+        if (open) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                Param.entries.forEach { p ->
+                    val v = values[p]
+                    val changed = abs(v) > 1e-4f
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onParam(p); open = false }
+                            .background(if (p == param) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            p.label, color = if (changed) Accent else Color.White, fontSize = 15.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(paramText(p, v), color = if (changed) Accent else Color.LightGray, fontSize = 13.sp)
+                    }
+                }
             }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.clickable { open = !open }.padding(horizontal = 4.dp, vertical = 8.dp).width(120.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.UnfoldMore, "Choose parameter", tint = Color.White, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(param.label, color = Color.White, fontSize = 15.sp)
+            }
+            Slider(value = values[param], onValueChange = onValue, valueRange = -1f..1f, modifier = Modifier.weight(1f))
+            Text(
+                paramText(param, values[param]), color = Color.White, fontSize = 12.sp,
+                modifier = Modifier.width(64.dp).padding(start = 6.dp).clickable { onValue(0f) },
+            )
         }
     }
 }
 
 @Composable
+private fun AdjustPanel(a: Adjust, param: Param, onParam: (Param) -> Unit, onChange: (Adjust) -> Unit) {
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        ParamPicker(a, param, onParam) { v -> onChange(a.with(param, v)) }
+    }
+}
+
+@Composable
 private fun LayerPanel(
-    layers: List<Layer>, selected: Int, param: Param, erase: Boolean, showMask: Boolean, selectMode: Boolean,
+    layers: List<Layer>, selected: Int, param: Param, erase: Boolean, showMask: Boolean,
     onSelect: (Int) -> Unit, onAddLayer: () -> Unit, onDeleteLayer: () -> Unit, onParam: (Param) -> Unit,
     onValue: (Float) -> Unit, onErase: (Boolean) -> Unit, onShowMask: (Boolean) -> Unit, onUndo: () -> Unit,
-    onInvert: (Boolean) -> Unit,
 ) {
     val layer = layers.firstOrNull { it.id == selected }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
@@ -641,29 +661,13 @@ private fun LayerPanel(
             IconButton(onClick = onAddLayer) { Icon(Icons.Filled.Add, "New area", tint = Color.White) }
             if (layer != null) IconButton(onClick = onDeleteLayer) { Icon(Icons.Outlined.DeleteOutline, "Delete area", tint = Color.White) }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Param.entries.forEach { p ->
-                FilterChip(selected = p == param, onClick = { onParam(p) }, label = { Text(p.label, fontSize = 12.sp) })
-            }
-        }
-        val v = layer?.adjust?.get(param) ?: 0f
+        ParamPicker(layer?.adjust ?: Adjust(), param, onParam, onValue)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Slider(value = v, onValueChange = onValue, valueRange = -1f..1f, modifier = Modifier.weight(1f))
-            Text(paramText(param, v), color = Color.White, fontSize = 12.sp, modifier = Modifier.width(64.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!selectMode) {
-                FilterChip(selected = !erase, onClick = { onErase(false) }, label = { Text("Paint") })
-                Spacer(Modifier.width(6.dp))
-                FilterChip(selected = erase, onClick = { onErase(true) }, label = { Text("Erase") })
-            } else {
-                Text("Tap a person or object", color = Color.Gray, fontSize = 13.sp)
-                Spacer(Modifier.width(8.dp))
-                Text("Invert", color = Color.Gray, fontSize = 13.sp)
-                Switch(checked = layer?.invert == true, onCheckedChange = onInvert)
-            }
+            FilterChip(selected = !erase, onClick = { onErase(false) }, label = { Text("Paint") })
+            Spacer(Modifier.width(6.dp))
+            FilterChip(selected = erase, onClick = { onErase(true) }, label = { Text("Erase") })
             Spacer(Modifier.weight(1f))
-            Text("Mask", color = Color.Gray, fontSize = 13.sp)
+            Text("Mask", color = Color.White, fontSize = 13.sp)
             Switch(checked = showMask, onCheckedChange = onShowMask)
             IconButton(onClick = onUndo, enabled = layer != null) { Icon(Icons.AutoMirrored.Filled.Undo, "Undo", tint = Color.White) }
         }

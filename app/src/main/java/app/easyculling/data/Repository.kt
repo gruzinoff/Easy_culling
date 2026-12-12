@@ -20,6 +20,10 @@ import java.util.concurrent.ConcurrentHashMap
 
 class Repository(private val context: Context, private val scope: CoroutineScope) {
     private val dir = File(context.filesDir, "sessions").apply { mkdirs() }
+    private val thumbDir = File(context.filesDir, "thumbs").apply { mkdirs() }
+
+    /** The session's thumbnail copy, kept in the app's own data (survives moving the photos). */
+    fun thumbFile(id: String) = File(thumbDir, "$id.jpg")
     private val _sessions = MutableStateFlow<List<Session>>(emptyList())
     val sessions: StateFlow<List<Session>> = _sessions
 
@@ -61,6 +65,7 @@ class Repository(private val context: Context, private val scope: CoroutineScope
         AppLog.i("Session deleted (photo files untouched): ${session(id)?.name}")
         _sessions.update { list -> list.filter { it.id != id } }
         dirty.remove(id)
+        thumbFile(id).delete()
         scope.launch(Dispatchers.IO) { saveMutex.withLock { File(dir, "$id.json").delete() } }
     }
 
@@ -98,7 +103,30 @@ class Repository(private val context: Context, private val scope: CoroutineScope
                 finishedAt = if (added.isEmpty()) s.finishedAt else 0,
             )
         }
+        // First photos of the session: make its default thumbnail.
+        if (fresh.isNotEmpty() && !thumbFile(id).exists()) {
+            session(id)?.let { s -> sortPhotos(s.photos, s.sortByTime).firstOrNull()?.let { setThumbnail(id, it) } }
+        }
         return fresh.size
+    }
+
+    /** Stores a small copy of [photo] as the session thumbnail. */
+    suspend fun setThumbnail(id: String, photo: Photo): Boolean = withContext(Dispatchers.IO) {
+        val bmp = runCatching {
+            val mid = photo.mediaId.takeIf { it > 0 }
+            if (mid != null) context.contentResolver.loadThumbnail(mediaUri(mid), android.util.Size(512, 512), null) else null
+        }.getOrNull() ?: runCatching {
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(File(photo.path))) { d, info, _ ->
+                d.setTargetSampleSize(kotlin.math.max(1, kotlin.math.min(info.size.width, info.size.height) / 512))
+                d.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }.getOrNull() ?: return@withContext false
+        val f = thumbFile(id)
+        val tmp = File(f.path + ".tmp")
+        tmp.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }
+        tmp.renameTo(f)
+        mutate(id) { it.copy(thumbVersion = System.currentTimeMillis()) }
+        true
     }
 
     // ---- photo edits ----
@@ -289,6 +317,7 @@ class Repository(private val context: Context, private val scope: CoroutineScope
         put("removed", s.removedCount); put("finishedAt", s.finishedAt)
         put("activeMillis", s.activeMillis); put("tracksTime", s.tracksTime)
         put("labels", JSONArray(s.labels))
+        put("thumbV", s.thumbVersion)
         put("photos", JSONArray().apply {
             s.photos.forEach { p ->
                 put(JSONObject().apply {
@@ -326,6 +355,7 @@ class Repository(private val context: Context, private val scope: CoroutineScope
             removedCount = o.optInt("removed"), finishedAt = o.optLong("finishedAt"),
             activeMillis = o.optLong("activeMillis"), tracksTime = o.optBoolean("tracksTime"),
             labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            thumbVersion = o.optLong("thumbV"),
         )
     }
 }

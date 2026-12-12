@@ -379,6 +379,19 @@ fun GalleryScreen(
                                         onClick = { selectMore = false; onCompare(selectedPhotos[0].id, selectedPhotos[1].id) },
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Set as session thumbnail") },
+                                        enabled = selectedPhotos.size == 1,
+                                        onClick = {
+                                            selectMore = false
+                                            val p = selectedPhotos.first()
+                                            scope.launch {
+                                                val ok = repo.setThumbnail(sid, p)
+                                                ui.exitSelection()
+                                                snackbar.showSnackbar(if (ok) "Session thumbnail set" else "Couldn't read this photo")
+                                            }
+                                        },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Exclude from session") },
                                         onClick = { selectMore = false; confirmExclude = selectedPhotos.map { it.id } },
                                     )
