@@ -632,7 +632,44 @@ storage stay as they are.
 
 ---
 
-## 27. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
+## 27. Remove the magic wand
+
+**Reason.** Tap-to-select doesn't work reliably, and making it work well would take a lot of effort.
+
+**Behaviour**
+- The **Select** tab disappears from the editor; Crop, Adjust and Brush stay.
+- The MediaPipe library and its model are removed from the app (the APK gets ~15 MB smaller).
+- Areas created with the wand in earlier edits simply have no wand part any more; their brush
+  strokes stay.
+
+---
+
+## 28. Session thumbnail, stored in the app
+
+**Behaviour**
+- Each culling session has a **thumbnail** shown in the sessions list.
+- The thumbnail is a **small copy stored in the app's own data**, so it stays even when the
+  photos are moved, renamed or deleted.
+- **Default:** made from the first photo when photos are first added to the session.
+- **Set as thumbnail:**
+  - in the gallery, select **one** photo → ⋮ (More) → **Set as session thumbnail**;
+  - in the single photo view, ⋮ → **Set as session thumbnail**.
+- Deleting the session deletes its thumbnail too.
+
+---
+
+## 29. Placeholder for photos whose file is gone
+
+**Behaviour**
+- If a photo's file can no longer be found (moved, renamed or deleted outside Easy Culling), its
+  thumbnail shows a **placeholder icon**: a picture with a crossed circle (reference image
+  provided). This replaces the empty grey square.
+- The single photo view shows the same icon with "File not found" and the last known path.
+- Photos moved **by Easy Culling** keep working: the app knows their new location.
+
+---
+
+## 30. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
 
 **Goal.** Attach a short piece of text to one photo (single photo view) or many at once (gallery
 selection), so the photo can be found later, for example "Lisbon, Alfama, sunset" or "Masha's
