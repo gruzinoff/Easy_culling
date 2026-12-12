@@ -89,7 +89,7 @@ import app.easyculling.edit.Stroke
 import app.easyculling.edit.WandMask
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -189,7 +189,7 @@ fun EditorScreen(
     // ---- preview rendering (re-runs whenever the edit changes) ----
     LaunchedEffect(preview) {
         val p = preview ?: return@LaunchedEffect
-        snapshotFlow { Triple(state, liveVersion, showMask to selectedLayer) }.collectLatest {
+        snapshotFlow { Triple(state, liveVersion, showMask to selectedLayer) }.conflate().collect {
             val s = stateWithLive()
             val out = p.copy(Bitmap.Config.ARGB_8888, true)
             EditRenderer.process(out, s, 0f, 0f, ps, sw, ::wand)
@@ -236,20 +236,20 @@ fun EditorScreen(
     var tileRect by remember { mutableStateOf<Rect?>(null) }
     var tileRaw by remember { mutableStateOf<Pair<Rect, Bitmap>?>(null) }
     LaunchedEffect(preview) {
-        snapshotFlow { listOf(scale, offset, canvasSize, tool, state, liveVersion, showMask, selectedLayer) }.collectLatest {
+        snapshotFlow { listOf(scale, offset, canvasSize, tool, state, liveVersion, showMask, selectedLayer) }.conflate().collect {
             if (preview == null || cropMode || scale <= ps * 1.3f || canvasSize.width == 0) {
-                tile = null; tileRect = null; return@collectLatest
+                tile = null; tileRect = null; return@collect
             }
-            delay(120)
+            delay(60)
             val screen = RectF(0f, 0f, canvasSize.width.toFloat(), canvasSize.height.toFloat())
             val inv = Matrix(); viewMatrix().invert(inv); val outRect = RectF(screen); inv.mapRect(outRect)
-            val r = EditRenderer.outputRectToSource(outRect, toOutput(), sw, sh) ?: return@collectLatest
+            val r = EditRenderer.outputRectToSource(outRect, toOutput(), sw, sh) ?: return@collect
             var sample = 1
             while (sample * 2 <= floor(1f / scale)) sample *= 2
             val rawBmp: Bitmap = tileRaw?.takeIf { it.first == r }?.second
                 ?: withContext(Dispatchers.IO) { EditRenderer.decodeRegion(photo.path, r, sample, orientation, sw, sh) }
                     ?.also { tileRaw = r to it }
-                ?: return@collectLatest
+                ?: return@collect
             val bmp = rawBmp.copy(Bitmap.Config.ARGB_8888, true)
             val ts = bmp.width.toFloat() / r.width()
             EditRenderer.process(bmp, stateWithLive(), r.left.toFloat(), r.top.toFloat(), ts, sw, ::wand)
@@ -296,6 +296,7 @@ fun EditorScreen(
                     val r = runCatching { EditRenderer.export(context, photo, currentState, ::wand) }
                     saving = false
                     r.onSuccess { f ->
+                        store.clear(photo.path)
                         repo.addEditedCopy(sid, photo, f.path, f.name)
                         Toast.makeText(context, "Saved ${f.name}", Toast.LENGTH_LONG).show()
                         onDone()

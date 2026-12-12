@@ -21,6 +21,11 @@ class EditStore(context: Context) {
         if (!f.exists()) null else decode(JSONObject(f.readText()))
     }.onFailure { AppLog.e("Edit state load failed", it) }.getOrNull()
 
+    /** Forgets a photo's edit steps (after saving, the next edit starts from defaults). */
+    fun clear(path: String) {
+        runCatching { fileFor(path).delete() }
+    }
+
     fun save(path: String, s: EditState) {
         runCatching {
             val f = fileFor(path)
