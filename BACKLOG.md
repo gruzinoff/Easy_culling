@@ -669,7 +669,30 @@ storage stay as they are.
 
 ---
 
-## 30. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
+## 30. Editor: compact parameter picker, controls floating over the photo
+
+**Compact parameter picker (Adjust, and Brush areas)**
+- Instead of six sliders, **one parameter is shown at a time**, Exposure by default:
+  `[↕] Exposure  ─────●───── +0.4 EV`
+- A small **up/down arrow icon** to the left of the name shows that another parameter can be chosen.
+- **Tapping the name (or icon)** unfolds a small list: Exposure, Contrast, Highlights, Shadows,
+  Warmth, Saturation, each with its current value. Changed ones are highlighted, so you see what was
+  touched. Tapping one selects it and the list folds back.
+- Tapping the value still resets that parameter to 0.
+- In Brush, the same picker replaces the row of parameter chips.
+
+**Controls over the photo**
+- The photo always uses the **whole screen**; it no longer shrinks to make room for the controls.
+- The top bar (Close · Edit · Save) and the bottom controls (picker/slider, tool tabs) are drawn
+  **on top of the photo**: **black background at 50% transparency, white text and icons**.
+- In **Adjust** and **Crop**, a **tap on the photo hides the bottom controls**, and another tap shows
+  them again, like the stars in the photo view. In Crop, a tap means touch-and-release without
+  dragging the frame.
+- In **Brush** a tap paints, so the controls don't hide there.
+
+---
+
+## 31. Describe photos with text, for finding them later (ON HOLD; probably replaced by item 25)
 
 **Goal.** Attach a short piece of text to one photo (single photo view) or many at once (gallery
 selection), so the photo can be found later, for example "Lisbon, Alfama, sunset" or "Masha's
